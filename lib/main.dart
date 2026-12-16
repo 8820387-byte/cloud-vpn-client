@@ -110,19 +110,34 @@ Future<void> _initializeXBoardServices() async {
     final sdkConfig = await ConfigFileLoaderHelper.getSdkConfig();
     final domainConfig = await ConfigFileLoaderHelper.getDomainServiceConfig();
     
-    // 4. 初始化XBoard SDK
-    await XBoardSDK.initialize(
-      configProvider: XBoardConfig.provider,
-      baseUrl: null, // 没有基础URL，完全依赖域名服务
-      strategy: 'race_fastest',
-    );
-    
-    print('[Main] XBoard SDK初始化成功');
+    // 4. 初始化XBoard SDK（优先从远程配置获取，失败则兜底直连 cloud.ihezu.me，防止白屏）
+    try {
+      await XBoardSDK.initialize(
+        configProvider: XBoardConfig.provider,
+        baseUrl: null,
+        strategy: 'first',
+      );
+      print('[Main] XBoard SDK初始化成功（远程配置）');
+    } catch (sdkErr) {
+      print('[Main] 远程配置初始化失败，启用内置主面板兜底: $sdkErr');
+      await XBoardSDK.initialize(
+        baseUrl: 'https://cloud.ihezu.me',
+        strategy: 'first',
+      );
+      print('[Main] XBoard SDK初始化成功（内置兜底）');
+    }
     
   } catch (e) {
-    print('[Main] XBoard服务初始化失败: $e');
-    // 没有域名就失败，不需要降级
-    rethrow;
+    print('[Main] XBoard服务初始化失败，尝试内置主面板兜底: $e');
+    try {
+      await XBoardSDK.initialize(
+        baseUrl: 'https://cloud.ihezu.me',
+        strategy: 'first',
+      );
+      print('[Main] XBoard SDK兜底初始化成功');
+    } catch (fallbackErr) {
+      print('[Main] 兜底初始化仍异常（继续启动界面避免白屏）: $fallbackErr');
+    }
   }
 }
 
