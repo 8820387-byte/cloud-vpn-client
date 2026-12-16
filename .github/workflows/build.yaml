@@ -25,7 +25,6 @@ env:
 
 jobs:
   build:
-    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == matrix.platform
     runs-on: ${{ matrix.os }}
     defaults:
       run:
