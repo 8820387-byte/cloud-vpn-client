@@ -1,0 +1,18 @@
+{
+    "panels": {
+        "cloud": [
+            {
+                "url": "https://cloud.ihezu.me",
+                "description": "Cloud. 主面板"
+            }
+        ]
+    },
+    "onlineSupport": [
+        {
+            "url": "https://cloud.ihezu.me/buy/",
+            "description": "Cloud. 购买与支持",
+            "apiBaseUrl": "https://cloud.ihezu.me",
+            "wsBaseUrl": "wss://cloud.ihezu.me"
+        }
+    ]
+}

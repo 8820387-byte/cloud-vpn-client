@@ -1,0 +1,61 @@
+# Cloud. (cloud.ihezu.me) XBoard 客户端配置
+
+xboard:
+  # 后端提供商类型（与 app-config.json 中的 panels 键名一致）
+  provider: cloud
+
+  # 远程配置源
+  remote_config:
+    sources:
+      # 主配置源：部署在 cloud.ihezu.me 静态目录，支持随时热更新面板域名与公告
+      - name: cloud_main
+        url: https://cloud.ihezu.me/nft/app-config.json
+        priority: 100
+
+    timeout_seconds: 10
+    max_retries: 3
+    retry_delay_seconds: 2
+
+  # 延迟测试配置
+  latency_test:
+    test_url: http://www.gstatic.com/generate_204
+    timeout_seconds: 5
+
+  # 域名竞速服务
+  domain_service:
+    enable: true
+    cache_minutes: 5
+    max_retries: 3
+    test_timeout_seconds: 5
+    max_concurrent_tests: 10
+
+  # SDK 配置
+  sdk:
+    timeout_milliseconds: 8000
+    enable_debug_log: false
+    strategy: race_fastest
+
+  # 日志配置
+  log:
+    enabled: true
+    level: info
+    prefix: "[Cloud]"
+
+  # 应用信息
+  app:
+    title: Cloud.
+    website: cloud.ihezu.me
+
+  # 订阅配置（直接使用 cloud.ihezu.me 标准 Mihomo/ClashMeta 订阅）
+  subscription:
+    prefer_encrypt: false
+
+  # 安全配置（标准 XBoard 接口，无需混淆前缀）
+  security:
+    decrypt_key: ""
+    obfuscation_prefix: ""
+    user_agents:
+      api_encrypted: CloudApp/1.0 (Mihomo)
+      domain_racing_test: CloudApp/1.0 (Domain Racing Test)
+    certificate:
+      path: flutter_xboard_sdk/assets/cer/client-cert.crt
