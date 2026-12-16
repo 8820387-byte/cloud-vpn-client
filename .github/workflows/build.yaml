@@ -57,6 +57,13 @@ jobs:
             echo "No Android keystore secret configured, using debug signing."
           fi
 
+      - name: Setup Java 17 (Android)
+        if: matrix.platform == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
@@ -66,7 +73,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.29.3'
+          flutter-version: '3.32.8'
           channel: 'stable'
           cache: true
 
