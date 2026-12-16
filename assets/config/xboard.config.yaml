@@ -7,8 +7,8 @@ xboard:
   # 远程配置源
   remote_config:
     sources:
-      # 主配置源：部署在 cloud.ihezu.me 静态目录，支持随时热更新面板域名与公告
-      - name: cloud_main
+      # 主配置源：名称必须为 redirect，remote_config_manager 依此识别 HTTP JSON 源
+      - name: redirect
         url: https://cloud.ihezu.me/nft/app-config.json
         priority: 100
 
@@ -33,7 +33,7 @@ xboard:
   sdk:
     timeout_milliseconds: 8000
     enable_debug_log: false
-    strategy: race_fastest
+    strategy: first
 
   # 日志配置
   log:

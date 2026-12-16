@@ -345,6 +345,14 @@ class RemoteConfigManager {
             timeout: sourceConfig.timeout ?? settings.timeout,
           ));
           break;
+        default:
+          if (sourceConfig.url.isNotEmpty) {
+            sources.add(RedirectConfigSource(
+              redirectUrl: sourceConfig.url,
+              timeout: sourceConfig.timeout ?? settings.timeout,
+            ));
+          }
+          break;
       }
     }
     
