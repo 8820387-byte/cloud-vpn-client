@@ -91,53 +91,42 @@ Future<void> _loadSecurityConfig() async {
 
 /// 初始化XBoard配置模块和域名服务
 Future<void> _initializeXBoardServices() async {
+  const fallbackPanelUrl = 'https://cloud.ihezu.me';
+  String panelUrl = fallbackPanelUrl;
+
   try {
     print('[Main] 开始初始化XBoard配置模块...');
-    
+
     // 1. 从配置文件加载配置（开源友好：用户只需修改 xboard.config.yaml）
     final configSettings = await ConfigFileLoader.loadFromFile();
     print('[Main] 配置文件加载成功，Provider: ${configSettings.currentProvider}');
-    
+
     // 2. 加载安全配置（UA、证书、解密密钥等）
     await _loadSecurityConfig();
     print('[Main] 安全配置加载成功');
-    
-    // 3. 初始化V2配置模块
+
+    // 3. 初始化V2配置模块（远程拉取失败时不阻塞启动）
     await XBoardConfig.initialize(settings: configSettings);
     print('[Main] XBoard配置模块初始化成功');
-    
-    // 3. 获取SDK配置和域名服务配置
-    final sdkConfig = await ConfigFileLoaderHelper.getSdkConfig();
-    final domainConfig = await ConfigFileLoaderHelper.getDomainServiceConfig();
-    
-    // 4. 初始化XBoard SDK（优先从远程配置获取，失败则兜底直连 cloud.ihezu.me，防止白屏）
-    try {
-      await XBoardSDK.initialize(
-        configProvider: XBoardConfig.provider,
-        baseUrl: null,
-        strategy: 'first',
-      );
-      print('[Main] XBoard SDK初始化成功（远程配置）');
-    } catch (sdkErr) {
-      print('[Main] 远程配置初始化失败，启用内置主面板兜底: $sdkErr');
-      await XBoardSDK.initialize(
-        baseUrl: 'https://cloud.ihezu.me',
-        strategy: 'first',
-      );
-      print('[Main] XBoard SDK初始化成功（内置兜底）');
+
+    final remotePanelUrl = XBoardConfig.provider.getPanelUrl();
+    if (remotePanelUrl != null && remotePanelUrl.isNotEmpty) {
+      panelUrl = remotePanelUrl;
     }
-    
   } catch (e) {
-    print('[Main] XBoard服务初始化失败，尝试内置主面板兜底: $e');
-    try {
-      await XBoardSDK.initialize(
-        baseUrl: 'https://cloud.ihezu.me',
-        strategy: 'first',
-      );
-      print('[Main] XBoard SDK兜底初始化成功');
-    } catch (fallbackErr) {
-      print('[Main] 兜底初始化仍异常（继续启动界面避免白屏）: $fallbackErr');
-    }
+    print('[Main] 远程配置初始化异常，将使用内置主面板兜底 ($fallbackPanelUrl): $e');
+  }
+
+  try {
+    // 4. 单次初始化 XBoard SDK，传入明确可用的 panelUrl，彻底防止启动白屏
+    await XBoardClient.instance.initialize(
+      configProvider: XBoardConfig.isInitialized ? XBoardConfig.provider : null,
+      baseUrl: panelUrl,
+      strategy: 'first',
+    );
+    print('[Main] XBoard SDK初始化成功，面板地址: $panelUrl');
+  } catch (e) {
+    print('[Main] XBoard SDK初始化异常（继续启动界面避免白屏）: $e');
   }
 }
 

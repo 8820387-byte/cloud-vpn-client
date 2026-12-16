@@ -110,6 +110,7 @@ class XBoardClient {
     } catch (e) {
       XBoardLogger.error('[SDK] XBoardClient 初始化失败', e);
       _initCompleter!.completeError(e);
+      _initCompleter = null;
       _isInitialized = false;
       rethrow;
     }
