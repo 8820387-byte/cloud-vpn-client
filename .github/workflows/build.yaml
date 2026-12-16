@@ -60,7 +60,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.24'
+          go-version: '1.23'
           cache: false
 
       - name: Setup Flutter
@@ -100,12 +100,6 @@ jobs:
           find macos -name "Package.resolved" -delete || true
           rm -rf macos/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/ || true
           rm -rf macos/Runner.xcworkspace/xcshareddata/swiftpm/ || true
-
-      - name: Sync Go Core Dependencies
-        run: |
-          cd core
-          go mod tidy
-          cd ..
 
       - name: Build ${{ matrix.platform }}
         run: dart setup.dart ${{ matrix.platform }} ${{ matrix.arch && format('--arch {0}', matrix.arch) || '' }} ${{ env.IS_STABLE == 'true' && '--env stable' || '' }}
