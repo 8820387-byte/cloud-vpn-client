@@ -1,68 +1,27 @@
+import 's5_guard.dart';
+
 // The catalogue and multipliers mirror the Cloud dashboard and buy service.
-// Only the amount returned for the actual order is payable.
+// Keep the full order keys for the regions with randomly assigned cities.
 const regionPrices = <String, int>{
   '美国 · 随机城市': 35,
-  '香港': 62,
   '日本 · 随机城市': 62,
-  '台湾': 62,
-  '新加坡': 62,
   '韩国': 62,
-  '英国': 62,
-  '德国': 62,
-  '法国': 62,
-  '荷兰': 62,
-  '加拿大': 62,
-  '澳大利亚': 62,
-  '意大利': 62,
-  '西班牙': 62,
-  '波兰': 62,
-  '巴西': 62,
-  '罗马尼亚': 62,
-  '马来西亚': 62,
-  '菲律宾': 62,
-  '印尼': 62,
-  '阿联酋': 62,
-  '越南': 62,
-  '奥地利': 35,
-  '瑞士': 35,
-  '保加利亚': 35,
-  '丹麦': 35,
-  '挪威': 35,
-  '匈牙利': 35,
-  '比利时': 35,
-  '印度': 35,
-  '土耳其': 35,
-  '乌克兰': 35,
-  '以色列': 35,
-  '拉脱维亚': 35,
-  '秘鲁': 35,
-  '瑞典': 35,
-  '孟加拉': 35,
-  '尼日利亚': 35,
-  '洪都拉斯': 35,
-  '捷克': 35,
-  '克罗地亚': 35,
-  '葡萄牙': 35,
-  '希腊': 35,
-  '芬兰': 35,
-  '哥伦比亚': 35,
-  '爱尔兰': 35,
-  '泰国': 35,
-  '智利': 35,
-  '墨西哥': 35,
-  '斯洛伐克': 35,
-  '立陶宛': 35,
+  '新加坡': 62,
+  '台湾': 62,
+  '香港': 62,
 };
-const s5Tiers = {1: '10M', 2: '50M', 3: '100–200M'};
+const s5Tiers = {1: '10M', 2: '20–200M'};
 const s5Durations = [1, 3, 12];
 
 class S5Order {
+  final int? id;
+  final S5Guard? guard;
   final String title, state, bandwidth, exitIp;
   final DateTime? expires;
   final String? _host, _user, _pass;
   final int? _port;
   S5Order._(this.title, this.state, this.bandwidth, this.exitIp, this.expires,
-      this._host, this._port, this._user, this._pass);
+      this._host, this._port, this._user, this._pass, this.id, this.guard);
 
   factory S5Order.fromJson(Map row) {
     final meta = row['s5_info'];
@@ -78,20 +37,45 @@ class S5Order {
         meta is Map &&
         meta['shared'] == false &&
         s is Map;
+    final id = row['id'];
+    // Legacy orders may have an authenticated guard but no direct credentials.
+    // Never infer credential ownership from the acceleration metadata.
+    final snapshot = row['s5_guard'];
+    final registered = meta is Map ? meta['exit_ip'] : null;
+    final exitIp = registered is String && registered.isNotEmpty
+        ? registered
+        : snapshot is Map && snapshot['exit_ip'] is String
+            ? snapshot['exit_ip'] as String
+            : '';
     return S5Order._(
         (row['region'] ?? row['label'] ?? row['kind'] ?? '独享住宅 IP').toString(),
         state,
         row['bandwidth']?.toString() ?? '',
-        meta is Map ? meta['exit_ip']?.toString() ?? '' : '',
+        exitIp,
         expiry,
         owned ? s['host']?.toString() : null,
         owned ? int.tryParse('${s['port']}') : null,
         owned ? s['username']?.toString() : null,
-        owned ? s['password']?.toString() : null);
+        owned ? s['password']?.toString() : null,
+        id is int && id > 0 ? id : null,
+        snapshot == null ? null : S5Guard.parse(snapshot, exitIp));
   }
 
   bool get expired => expires != null && !expires!.isAfter(DateTime.now());
   bool get active => state == '已开通' && !expired;
+  bool get canAccelerate =>
+      id != null &&
+      expires != null &&
+      active &&
+      guard?.verifiedAt(DateTime.now()) == true &&
+      guard!.entries.length >= 2;
+  bool matchesRefresh(S5Order fresh) =>
+      canAccelerate &&
+      fresh.canAccelerate &&
+      fresh.id == id &&
+      fresh.exitIp == exitIp &&
+      guard!.entries.length == fresh.guard!.entries.length &&
+      guard!.entries.keys.every(fresh.guard!.entries.containsKey);
   bool get canCopy =>
       active &&
       _host != null &&

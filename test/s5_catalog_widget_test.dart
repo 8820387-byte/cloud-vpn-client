@@ -39,15 +39,35 @@ void main() {
         expect(find.text('预计 ¥35'), findsOneWidget);
         expect(find.text('备注（选填）'), findsOneWidget);
 
-        await tap(find.byType(DropdownButtonFormField<String>));
-        await tap(find.textContaining('香港').hitTestable());
-        await tap(find.text('50M'));
+        for (final name in ['美国', '日本', '韩国', '新加坡', '台湾', '香港']) {
+          expect(find.widgetWithText(ChoiceChip, name), findsOneWidget);
+        }
+        expect(find.textContaining('英国'), findsNothing);
+        expect(find.textContaining('50M'), findsNothing);
+        expect(find.textContaining('100–200M'), findsNothing);
+        expect(find.text('10M · ¥35/月'), findsOneWidget);
+        await tap(find.text('20–200M · ¥70/月'));
+        expect(find.text('预计 ¥70'), findsOneWidget);
+        await tap(find.text('日本'));
+        expect(find.text('预计 ¥124'), findsOneWidget);
+        await tap(find.text('10M · ¥62/月'));
+        expect(find.text('预计 ¥62'), findsOneWidget);
+        await tap(find.text('香港'));
+        await tap(find.text('20–200M · ¥124/月'));
         await tap(find.text('3 个月'));
         expect(find.text('¥124 / 月 × 3 个月'), findsOneWidget);
         expect(find.text('预计 ¥372'), findsOneWidget);
+        await tap(find.text('其他地区，联系客服定制'));
+        expect(find.text('新建工单'), findsOneWidget);
+        expect(find.text('S5 独享代理地区定制'), findsOneWidget);
+        expect(find.text('请填写希望开通的地区、带宽和使用时长。'), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('预计 ¥372'), findsOneWidget);
         await tap(find.text('立即购买'));
         expect(find.text('确认独享订单'), findsOneWidget);
-        expect(find.textContaining('香港 · 50M · 3 个月\n预计 ¥372'), findsOneWidget);
+        expect(find.textContaining('香港 · 20–200M · 3 个月\n预计 ¥372'),
+            findsOneWidget);
         expect(find.text('确认下单'), findsOneWidget);
         await tap(find.text('返回修改'));
 

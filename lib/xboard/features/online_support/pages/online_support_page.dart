@@ -37,6 +37,20 @@ Future<void> _openPanel(BuildContext context) async {
 class OnlineSupportPage extends StatefulWidget {
   const OnlineSupportPage({super.key});
 
+  static Future<bool> createTicket(
+    BuildContext context, {
+    String? subject,
+    String? messageHint,
+  }) async {
+    final sent = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => _Compose(subject: subject, messageHint: messageHint),
+      ),
+    );
+    if (sent == true && context.mounted) _notify(context, '工单已提交');
+    return sent == true;
+  }
+
   @override
   State<OnlineSupportPage> createState() => _OnlineSupportPageState();
 }
@@ -47,13 +61,8 @@ class _OnlineSupportPageState extends State<OnlineSupportPage> {
   void _refresh() => setState(() => _items = _tickets.list());
 
   Future<void> _create() async {
-    final sent = await Navigator.of(
-      context,
-    ).push<bool>(MaterialPageRoute(builder: (_) => const _Compose()));
-    if (sent == true && mounted) {
-      _notify(context, '工单已提交');
-      _refresh();
-    }
+    final sent = await OnlineSupportPage.createTicket(context);
+    if (sent && mounted) _refresh();
   }
 
   Future<void> _view(SupportTicket ticket) async {
@@ -369,8 +378,10 @@ class _DetailState extends State<_Detail> {
 }
 
 class _Compose extends StatefulWidget {
-  const _Compose({this.ticket});
+  const _Compose({this.ticket, this.subject, this.messageHint});
   final SupportTicket? ticket;
+  final String? subject;
+  final String? messageHint;
 
   @override
   State<_Compose> createState() => _ComposeState();
@@ -378,7 +389,7 @@ class _Compose extends StatefulWidget {
 
 class _ComposeState extends State<_Compose> {
   final _form = GlobalKey<FormState>();
-  final _subject = TextEditingController();
+  late final _subject = TextEditingController(text: widget.subject);
   final _message = TextEditingController();
   int _level = 1;
   bool _sending = false;
@@ -472,8 +483,9 @@ class _ComposeState extends State<_Compose> {
                       keyboardType: TextInputType.multiline,
                       decoration: InputDecoration(
                         labelText: ticket == null ? '问题描述' : '回复内容',
-                        hintText:
-                            ticket == null ? '请提供设备型号、出错时间和具体表现' : '请输入回复内容',
+                        hintText: ticket == null
+                            ? widget.messageHint ?? '请提供设备型号、出错时间和具体表现'
+                            : '请输入回复内容',
                         alignLabelWithHint: true,
                         border: const OutlineInputBorder(),
                       ),

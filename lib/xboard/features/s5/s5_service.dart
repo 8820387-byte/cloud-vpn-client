@@ -45,6 +45,7 @@ class S5Service {
     } on DioException catch (e) {
       throw S5Error(switch (e.response?.statusCode) {
         401 || 403 => '登录状态已失效或没有权限，请重新登录。',
+        409 when path == 'epay/dedicated' => '独享套餐已更新，请更新客户端后重新选择。',
         429 => '请求过于频繁，请稍后再试。',
         503 => '独享服务暂未开放，请稍后再试。',
         _ => '暂时无法确认服务状态，请先查看已有订单或联系客服。',
@@ -72,6 +73,7 @@ class S5Service {
       throw const S5Error('请选择地区、带宽和时长。');
     }
     final j = await _request('epay/dedicated', body: {
+      'catalog': 's5-v2',
       'region': region,
       'months': months,
       'tier': tier,

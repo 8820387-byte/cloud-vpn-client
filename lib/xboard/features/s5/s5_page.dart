@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../payment/widgets/checkout_code.dart';
 import '../online_support/pages/online_support_page.dart';
 import 's5_models.dart';
+import 's5_guard_panel.dart';
 import 's5_service.dart';
 
 class S5Page extends StatefulWidget {
@@ -111,7 +112,11 @@ class _S5PageState extends State<S5Page> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               for (final item in list)
-                                _OrderCard(key: ObjectKey(item), order: item)
+                                _OrderCard(
+                                    key: ObjectKey(item),
+                                    order: item,
+                                    loadOrders: api.orders,
+                                    refresh: refresh)
                             ]);
                       }),
                 const SizedBox(height: 10),
@@ -146,7 +151,8 @@ class _S5PageState extends State<S5Page> {
           ])));
 
   List<Widget> _catalog() {
-    final price = regionPrices[region]! * tier;
+    final basePrice = regionPrices[region]!;
+    final price = basePrice * tier;
     final total = price * months;
     return [
       if (checkout != null) ...[
@@ -160,23 +166,32 @@ class _S5PageState extends State<S5Page> {
       _box([
         _title('独享住宅 IP'),
         const Text('独立出口，不限流量。可在「我的独享」复制专属 S5 地址。大陆使用需搭配中转或流量套餐。'),
-        DropdownButtonFormField<String>(
-            value: region,
-            isExpanded: true,
-            decoration: const InputDecoration(
-                labelText: '地区', border: OutlineInputBorder()),
-            items: [
-              for (final pair in regionPrices.entries)
-                DropdownMenuItem(
-                    value: pair.key,
-                    child: Text('${pair.key}  ·  ¥${pair.value} 起 / 月'))
-            ],
-            onChanged: submitting ? null : (v) => setState(() => region = v!)),
+        const Text('地区（美国、日本随机分配城市）'),
+        Wrap(spacing: 8, runSpacing: 6, children: [
+          for (final key in regionPrices.keys)
+            ChoiceChip(
+                label: Text(key.split(' · ').first),
+                showCheckmark: false,
+                selected: region == key,
+                onSelected:
+                    submitting ? null : (_) => setState(() => region = key))
+        ]),
+        TextButton.icon(
+            icon: const Icon(Icons.support_agent),
+            label: const Text('其他地区，联系客服定制'),
+            onPressed: submitting
+                ? null
+                : () => OnlineSupportPage.createTicket(
+                      context,
+                      subject: 'S5 独享代理地区定制',
+                      messageHint: '请填写希望开通的地区、带宽和使用时长。',
+                    )),
         const Text('带宽'),
         Wrap(spacing: 8, runSpacing: 6, children: [
           for (final t in s5Tiers.entries)
             ChoiceChip(
-                label: Text(t.value),
+                label: Text('${t.value} · ¥${basePrice * t.key}/月'),
+                showCheckmark: false,
                 selected: tier == t.key,
                 onSelected:
                     submitting ? null : (_) => setState(() => tier = t.key))
@@ -197,7 +212,7 @@ class _S5PageState extends State<S5Page> {
             enabled: !submitting,
             decoration: const InputDecoration(
                 labelText: '备注（选填）',
-                hintText: '可填写地区偏好，请勿填写密码',
+                hintText: '请勿填写密码或订阅链接',
                 border: OutlineInputBorder())),
         const Divider(),
         Wrap(
@@ -359,8 +374,14 @@ class _PaymentDialogState extends State<_PaymentDialog> {
 }
 
 class _OrderCard extends StatefulWidget {
-  const _OrderCard({super.key, required this.order});
+  const _OrderCard(
+      {super.key,
+      required this.order,
+      required this.loadOrders,
+      required this.refresh});
   final S5Order order;
+  final Future<List<S5Order>> Function() loadOrders;
+  final VoidCallback refresh;
   @override
   State<_OrderCard> createState() => _OrderCardState();
 }
@@ -422,6 +443,11 @@ class _OrderCardState extends State<_OrderCard> {
               if (o.active) ...[
                 const Divider(height: 28),
                 if (o.exitIp.isNotEmpty) Text('住宅出口  ${o.exitIp}'),
+                if (o.guard != null)
+                  S5GuardPanel(
+                      order: o,
+                      loadOrders: widget.loadOrders,
+                      refresh: widget.refresh),
                 if (o.canCopy) ...[
                   Text('SOCKS5  ${o.address}'),
                   const SizedBox(height: 8),

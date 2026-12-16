@@ -461,6 +461,52 @@ class AppController {
     await preferences.saveConfig(globalState.config);
   }
 
+  /// Choose only the exact, freshly verified order group in GLOBAL. Never
+  /// rewrite the user's rule selector or tear down unrelated connections.
+  Future<bool> selectS5Group({
+    required String profileId,
+    required String proxyName,
+    required bool Function(List<Group>) stillValid,
+  }) {
+    bool ready() =>
+        profileId == _ref.read(currentProfileIdProvider) &&
+        profileId == _appliedProfileId &&
+        !_modeChanged &&
+        _ref.read(patchClashConfigProvider).mode == Mode.global;
+    final request = _selectionQueue.then((_) async {
+      if (!ready()) return false;
+      final groups = await clashCore.getProxiesGroups();
+      if (!ready() || !stillValid(groups)) return false;
+      final current = groups.getGroup('GLOBAL');
+      final target = groups.getGroup(proxyName);
+      if (current?.type != GroupType.Selector ||
+          target?.type != GroupType.Fallback ||
+          !current!.all.any((p) => p.name == proxyName)) {
+        return false;
+      }
+      if (current.now != proxyName) {
+        final message = await clashCore.changeProxy(
+          ChangeProxyParams(groupName: 'GLOBAL', proxyName: proxyName),
+        );
+        if (message.isNotEmpty || !ready()) return false;
+      }
+      final live = await clashCore.getProxiesGroups();
+      if (!ready() || live.getGroup('GLOBAL')?.now != proxyName ||
+          !stillValid(live)) {
+        return false;
+      }
+      updateCurrentSelectedMap('GLOBAL', proxyName);
+      detectionState.invalidateRoute();
+      ++_groupsVersion;
+      _groupsProfileId = profileId;
+      _ref.read(groupsProvider.notifier).value = live;
+      addCheckIpNumDebounce();
+      return true;
+    }).catchError((Object _) => false);
+    _selectionQueue = request.then<void>((_) {});
+    return request;
+  }
+
   Future<void> changeProxy({
     required String groupName,
     required String proxyName,
