@@ -28,7 +28,7 @@ jobs:
             os: windows-latest
             arch: amd64
           - platform: macos
-            os: macos-14
+            os: macos-latest
             arch: arm64
           - platform: macos
             os: macos-15-intel
@@ -61,20 +61,25 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.23'
+          cache: false
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.29.3'
           channel: 'stable'
           cache: true
 
-      - name: Setup Windows Inno Setup
+      - name: Setup Windows Build Tools
         if: matrix.platform == 'windows'
         run: |
           if [ ! -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ]; then
             choco install innosetup -y --no-progress
           fi
           echo "/c/Program Files (x86)/Inno Setup 6" >> $GITHUB_PATH
+          PUB_CACHE_BIN="$LOCALAPPDATA/Pub/Cache/bin"
+          echo "$PUB_CACHE_BIN" >> $GITHUB_PATH
+          dart pub global activate flutter_distributor
 
       - name: Get Flutter Dependencies
         run: flutter pub get
