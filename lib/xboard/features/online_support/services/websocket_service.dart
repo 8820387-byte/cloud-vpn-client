@@ -96,83 +96,75 @@ class CustomerSupportWebSocketService {
     _statusController.add(status);
   }
 
-  /// 连接到WebSocket服务器
-  Future<void> connect({
-    bool forceReconnect = false,
-    bool isReconnect = false,
-  }) async {
+  // 每次断开都使旧连接的异步回调失效，避免注销后重连。
+  int _connectionId = 0;
+
+  Future<void> connect({bool forceReconnect = false}) async {
     if (_isDisposed) return;
-    if (_isConnected && !forceReconnect) {
-      XBoardLogger.warning('WebSocket已连接，请先断开');
+    if (!forceReconnect &&
+        (_isConnected || _currentStatus == WebSocketStatus.connecting)) {
       return;
     }
+    if (forceReconnect) disconnect();
 
-    // 如果是强制重连，先断开现有连接
-    if (forceReconnect && _isConnected) {
-      XBoardLogger.info('强制重连：断开现有WebSocket连接');
-      await _disconnect(shouldReconnect: isReconnect);
-    }
-
+    _reconnectTimer?.cancel();
+    final id = ++_connectionId;
+    _updateStatus(WebSocketStatus.connecting);
     try {
-      _updateStatus(WebSocketStatus.connecting);
-
-      // 获取用户token
       final token = await CustomerSupportServiceConfig.getUserToken();
-
-      if (token == null) {
-        _updateStatus(WebSocketStatus.error);
-        XBoardLogger.error(
-            'WebSocket连接失败: 无法获取用户token');
-        _reconnect();
+      if (_isDisposed || id != _connectionId) return;
+      if (token == null || token.isEmpty) {
+        _connectionEnded(id, WebSocketStatus.error);
         return;
       }
 
-      // 构建带有token的WebSocket URL
-      // 不在URL中包含token，而是建立基本连接
-      final wsUrl = '$baseWsUrl/ws';
-      _channel = WebSocketChannel.connect(Uri.parse(wsUrl));
-
-      // 连接建立后，通过消息发送token进行认证
-      _channel!.sink.add(jsonEncode({'type': 'auth', 'token': token}));
-
-      // 监听消息
-      _channel!.stream.listen(
+      final channel = WebSocketChannel.connect(Uri.parse('$baseWsUrl/ws'));
+      _channel = channel;
+      // 握手失败会同时通知 ready 和 stream，两个通道都要处理。
+      channel.stream.listen(
         (message) {
-          _handleMessage(message);
+          if (id == _connectionId) _handleMessage(message);
         },
-        onError: (error) {
-          XBoardLogger.error(
-              'WebSocket错误，准备重连', error);
-          _updateStatus(WebSocketStatus.error);
-          _disconnect(shouldReconnect: true);
-        },
-        onDone: () {
-          XBoardLogger.info(
-              'WebSocket连接已关闭，准备重连');
-          _updateStatus(WebSocketStatus.disconnected);
-          _disconnect(shouldReconnect: true);
-        },
+        onError: (Object _) => _connectionEnded(id, WebSocketStatus.error),
+        onDone: () => _connectionEnded(id, WebSocketStatus.disconnected),
       );
-
-      // 启动心跳检测
+      await channel.ready.timeout(const Duration(seconds: 10));
+      if (_isDisposed || id != _connectionId) return;
+      channel.sink.add(jsonEncode({'type': 'auth', 'token': token}));
       _startHeartbeat();
-    } catch (e) {
-      XBoardLogger.error('WebSocket连接异常，准备重连', e);
-      _updateStatus(WebSocketStatus.error);
-      _reconnect();
+    } catch (_) {
+      _connectionEnded(id, WebSocketStatus.error);
     }
   }
 
-  /// 断开WebSocket连接(内部使用)
-  Future<void> _disconnect({bool shouldReconnect = false}) async {
-    if (_isDisposed) return;
+  void _connectionEnded(int id, WebSocketStatus status) {
+    if (_isDisposed || id != _connectionId) return;
+    _releaseChannel();
+    _updateStatus(status);
+    _reconnect();
+  }
+
+  void _releaseChannel() {
+    _connectionId++;
     _stopHeartbeat();
-    await _channel?.sink.close();
+    final channel = _channel;
     _channel = null;
     _isConnected = false;
-    if (shouldReconnect) {
-      _reconnect();
+    if (channel != null) unawaited(_closeChannel(channel));
+  }
+
+  Future<void> _closeChannel(WebSocketChannel channel) async {
+    try {
+      await channel.sink.close().timeout(const Duration(seconds: 3));
+    } catch (_) {
+      XBoardLogger.warning('客服连接已失效，无法正常关闭');
     }
+  }
+
+  void disconnect() {
+    _reconnectTimer?.cancel();
+    _releaseChannel();
+    if (!_isDisposed) _updateStatus(WebSocketStatus.disconnected);
   }
 
   void _reconnect() {
@@ -182,7 +174,7 @@ class CustomerSupportWebSocketService {
     _reconnectTimer = Timer(duration, () {
       XBoardLogger.info(
           '$_reconnectAttempts次尝试重连WebSocket...');
-      connect(forceReconnect: true, isReconnect: true);
+      connect();
       _reconnectAttempts++;
     });
   }
@@ -306,9 +298,9 @@ class CustomerSupportWebSocketService {
 
   /// 关闭服务，释放资源
   void dispose() {
+    if (_isDisposed) return;
     _isDisposed = true;
-    _reconnectTimer?.cancel();
-    _disconnect();
+    disconnect();
     _messageController.close();
     _statusController.close();
   }

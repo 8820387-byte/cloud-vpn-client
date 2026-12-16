@@ -13,6 +13,7 @@ import 'package:fl_clash/xboard/features/payment/pages/plans.dart';
 import 'package:fl_clash/xboard/features/auth/pages/login_page.dart';
 import 'package:fl_clash/xboard/features/online_support/pages/online_support_page.dart';
 import 'package:fl_clash/xboard/features/online_support/providers/chat_provider.dart';
+import 'package:fl_clash/xboard/features/online_support/services/service_config.dart';
 import '../widgets/subscription_usage_card.dart';
 import '../widgets/xboard_connect_button.dart';
 class XBoardHomePage extends ConsumerStatefulWidget {
@@ -24,7 +25,7 @@ class _XBoardHomePageState extends ConsumerState<XBoardHomePage> with PageMixin 
   @override
   Widget? get leading {
     // 桌面端不显示联系客服按钮，因为已经在侧边栏中了
-    if (system.isDesktop) {
+    if (system.isDesktop || !CustomerSupportServiceConfig.isConfigServiceAvailable) {
       return null;
     }
 

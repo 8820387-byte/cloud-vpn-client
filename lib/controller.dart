@@ -554,7 +554,7 @@ class AppController {
       _ref.read(appSettingProvider).autoLaunch,
     );
     autoUpdateProfiles();
-    autoCheckUpdate();
+    // Application checks Cloud updates after startup. Do not offer FlClash releases.
     if (!_ref.read(appSettingProvider).silentLaunch) {
       window?.show();
     } else {

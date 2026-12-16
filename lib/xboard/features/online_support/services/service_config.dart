@@ -34,10 +34,7 @@ class CustomerSupportServiceConfig {
   /// 获取当前用户的认证Token
   static Future<String?> getUserToken() async {
     try {
-      
-      final token = await XBoardSDK.getAuthToken();
-      XBoardLogger.debug('getUserToken() 获取到的token: $token');
-      return token;
+      return await XBoardSDK.getAuthToken();
     } catch (e) {
       XBoardLogger.error('getUserToken() 获取token失败', e);
       // 如果获取失败，返回null

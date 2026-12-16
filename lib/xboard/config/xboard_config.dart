@@ -138,11 +138,16 @@ class XBoardConfig {
     
     _instance = await ModuleInitializer.createConfigAccessor(
       settings: config,
-      autoWarmUp: true,
+      autoWarmUp: false,
     );
     
     // 创建配置提供者实例
     _provider = _XBoardConfigProvider(_instance!);
+    // 远程源超时后仍可使用内置面板，后台刷新完成后保留远程配置。
+    await _instance!.refreshConfiguration().timeout(
+      const Duration(seconds: 5),
+      onTimeout: () {},
+    );
   }
   
   /// 获取配置提供者接口（供SDK层使用）

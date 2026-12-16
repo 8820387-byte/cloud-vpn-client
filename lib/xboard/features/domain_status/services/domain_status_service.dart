@@ -18,7 +18,7 @@ class DomainStatusService {
       XBoardLogger.info('开始初始化');
       
       // 确保V2配置模块已初始化
-      if (!XBoardConfig.isInitialized) {
+      if (!XBoardConfig.isInitialized && !XBoardSDK.isInitialized) {
         await XBoardConfig.initialize();
       }
 
@@ -41,17 +41,24 @@ class DomainStatusService {
     try {
       XBoardLogger.info('开始检查域名状态');
 
-      // 使用竞速方式获取最优域名信息
+      // 登录按钮必须与实际使用的 SDK 面板一致，包括远端配置不可用时的内置面板。
       final startTime = DateTime.now();
-      final bestDomain = await XBoardConfig.getFastestPanelUrl();
-      final availableDomains = XBoardConfig.allPanelUrls;
+      final bestDomain = XBoardSDK.isInitialized
+          ? await XBoardSDK.getCurrentDomain()
+          : await XBoardConfig.getFastestPanelUrl();
+      final availableDomains = <String>{
+        if (bestDomain != null && bestDomain.isNotEmpty) bestDomain,
+        if (XBoardConfig.isInitialized) ...XBoardConfig.allPanelUrls,
+      }.toList();
       final endTime = DateTime.now();
       final latency = endTime.difference(startTime).inMilliseconds;
 
       if (bestDomain != null && bestDomain.isNotEmpty) {
 
         // 初始化XBoard服务
-        await _initializeXBoardService(bestDomain);
+        if (!XBoardSDK.isInitialized) {
+          await _initializeXBoardService(bestDomain);
+        }
 
         XBoardLogger.info('域名检查成功: $bestDomain (${latency}ms)');
         
@@ -136,7 +143,7 @@ class DomainStatusService {
       XBoardLogger.info('XBoard服务初始化成功');
     } catch (e) {
       XBoardLogger.error('XBoard服务初始化失败', e);
-      // 不抛出异常，因为域名检查已经成功
+      rethrow;
     }
   }
 

@@ -123,6 +123,8 @@ class ApplicationState extends ConsumerState<Application> {
     // 延迟5秒后检查更新，确保应用完全启动
     Future.delayed(const Duration(seconds: 5), () async {
       try {
+        if (!mounted || !ref.read(appSettingProvider).autoCheckUpdate) return;
+        if (!XBoardConfig.isInitialized || XBoardConfig.updateUrl == null) return;
         debugPrint('[Application] 开始自动检查更新...');
         final updateNotifier = ref.read(updateCheckProvider.notifier);
         await updateNotifier.checkForUpdates();

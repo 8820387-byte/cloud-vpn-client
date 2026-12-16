@@ -2,6 +2,7 @@ import 'package:fl_clash/xboard/core/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/xboard/features/online_support/providers/chat_provider.dart';
 import 'package:fl_clash/xboard/features/auth/auth.dart';
+import '../services/service_config.dart';
 
 /// WebSocket 自动连接器
 ///
@@ -16,6 +17,9 @@ import 'package:fl_clash/xboard/features/auth/auth.dart';
 /// 3. 登出(true → false)时自动断开 WebSocket
 /// 4. 初始化时检查当前认证状态,如果已登录则立即连接
 final webSocketAutoConnectorProvider = Provider<void>((ref) {
+  // 客服是可选服务。离线启动时不要在根组件中创建缺少地址的连接。
+  final url = CustomerSupportServiceConfig.wsBaseUrl;
+  if (url == null || url.trim().isEmpty) return;
   final wsService = ref.watch(wsServiceProvider);
 
   // 监听认证状态变化
@@ -39,7 +43,7 @@ final webSocketAutoConnectorProvider = Provider<void>((ref) {
           'WebSocketAutoConnector',
           '检测到登出,自动断开 WebSocket 连接',
         );
-        wsService.dispose();
+        wsService.disconnect();
       }
     },
   );
