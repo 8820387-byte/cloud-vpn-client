@@ -16,8 +16,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'controller.dart';
 import 'pages/pages.dart';
 import 'xboard/xboard.dart';
-import 'package:fl_clash/xboard/sdk/xboard_sdk.dart';
-import 'package:fl_clash/xboard/features/online_support/providers/websocket_auto_connector.dart';
 
 class Application extends ConsumerStatefulWidget {
   const Application({
@@ -74,49 +72,18 @@ class ApplicationState extends ConsumerState<Application> {
 
   /// 使用新域名服务架构进行快速认证检查
   void _performQuickAuthWithDomainService() {
-    // 立即检查token存在性，不延迟
+    // SDK 在启动时已选好面板。这里不再先发一轮不参与登录的测速请求。
     Future.microtask(() async {
+      if (!mounted) return;
       try {
-        print('[Application] 开始使用新域名服务进行快速认证检查...');
-        
-        // 优先获取Flclash入口域名
-        String? entryDomain;
-        
-        try {
-          // 使用竞速方式获取最快的入口域名
-          entryDomain = await XBoardConfig.getFastestPanelUrl();
-          print('[Application] 竞速获取到最快Flclash入口域名: $entryDomain');
-        } catch (e) {
-          print('[Application] 竞速获取域名失败，尝试传统方式: $e');
-          // 降级到传统方式
-          try {
-            entryDomain = XBoardConfig.panelUrl;
-            print('[Application] 传统方式获取到Flclash入口域名: $entryDomain');
-          } catch (e2) {
-            print('[Application] 获取Flclash入口域名完全失败: $e2');
-            entryDomain = null;
-          }
-        }
-        
-        final userNotifier = ref.read(xboardUserProvider.notifier);
-        await userNotifier.quickAuth();
-        
-        // 强制刷新UI，确保_AppHomeRouter能够响应最新的认证状态
-        if (mounted) {
-          setState(() {});
-        }
-        
-        print('[Application] 快速认证检查完成');
-      } catch (e) {
-        print('[Application] 快速认证检查失败: $e');
-        // 即使认证检查失败，也要确保UI能正常显示
-        if (mounted) {
-          setState(() {});
-        }
+        await ref.read(xboardUserProvider.notifier).quickAuth();
+      } catch (_) {
+        debugPrint('[Application] 快速认证失败，保留登录入口');
+      } finally {
+        if (mounted) setState(() {});
       }
     });
   }
-
 
   /// 检查应用更新
   void _checkForUpdates() {
@@ -128,12 +95,13 @@ class ApplicationState extends ConsumerState<Application> {
         debugPrint('[Application] 开始自动检查更新...');
         final updateNotifier = ref.read(updateCheckProvider.notifier);
         await updateNotifier.checkForUpdates();
+        if (!mounted) return;
         
         // 检查是否有更新
         final updateState = ref.read(updateCheckProvider);
-        if (updateState.hasUpdate && mounted) {
+        if (updateState.hasUpdate) {
           final currentContext = globalState.navigatorKey.currentContext;
-          if (currentContext != null) {
+          if (currentContext != null && currentContext.mounted) {
             debugPrint('[Application] 发现新版本，显示更新弹窗');
             // 显示更新弹窗
             showDialog(
@@ -232,10 +200,6 @@ class ApplicationState extends ConsumerState<Application> {
       _buildState(
         Consumer(
           builder: (_, ref, child) {
-            // 初始化 WebSocket 自动连接器 - 监听登录状态并自动管理 WebSocket 连接
-            // 这个 Provider 会在登录成功时自动连接,登出时自动断开
-            ref.watch(webSocketAutoConnectorProvider);
-
             final locale =
                 ref.watch(appSettingProvider.select((state) => state.locale));
             final themeProps = ref.watch(themeSettingProvider);

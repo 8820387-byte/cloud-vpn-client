@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/xboard/features/auth/auth.dart';
 import 'package:fl_clash/xboard/features/payment/payment.dart';
-import 'package:fl_clash/xboard/features/auth/providers/xboard_user_provider.dart';
 final pendingOrdersProvider = StateProvider<List<OrderData>>((ref) => []);
 final paymentMethodsProvider = StateProvider<List<PaymentMethodData>>((ref) => []);
 final paymentProcessStateProvider = StateProvider<PaymentProcessState>((ref) => const PaymentProcessState());
@@ -88,11 +87,6 @@ class XBoardPaymentNotifier extends Notifier<void> {
     }
     ref.read(userUIStateProvider.notifier).state = const UIState(isLoading: true);
     try {
-      commonPrint.log('创建订单: planId=$planId, period=$period, couponCode=$couponCode');
-
-      // 先取消待支付订单
-      await cancelPendingOrders();
-
       // 调用域名服务创建订单
       final tradeNo = await XBoardSDK.createOrder(
         planId: planId,
@@ -106,8 +100,7 @@ class XBoardPaymentNotifier extends Notifier<void> {
         );
         ref.read(userUIStateProvider.notifier).state = const UIState(isLoading: false);
         await loadPendingOrders();
-        commonPrint.log('订单创建成功: tradeNo=$tradeNo');
-        await Future.delayed(const Duration(seconds: 1)); // 添加延迟，确保订单在服务器端完全就绪
+        commonPrint.log('订单创建成功');
         return tradeNo;
       } else {
         ref.read(userUIStateProvider.notifier).state = const UIState(
@@ -143,8 +136,6 @@ class XBoardPaymentNotifier extends Notifier<void> {
       isProcessingPayment: true,
     );
     try {
-      commonPrint.log('提交支付: tradeNo=$tradeNo, method=$method');
-
       // 调用域名服务提交支付，返回支付链接
       final paymentUrl = await XBoardSDK.submitPayment(
         tradeNo: tradeNo,
@@ -157,7 +148,7 @@ class XBoardPaymentNotifier extends Notifier<void> {
 
       if (paymentUrl != null) {
         await loadPendingOrders();
-        commonPrint.log('支付提交成功，支付链接: $paymentUrl');
+        commonPrint.log('支付请求已提交');
         return paymentUrl;
       }
       return null;
@@ -170,48 +161,6 @@ class XBoardPaymentNotifier extends Notifier<void> {
         errorMessage: e.toString(),
       );
       return null;
-    }
-  }
-  Future<int> cancelPendingOrders() async {
-    final userAuthState = ref.read(xboardUserAuthProvider);
-    if (!userAuthState.isAuthenticated) {
-      ref.read(userUIStateProvider.notifier).state = const UIState(
-        errorMessage: '请先登录',
-      );
-      return 0;
-    }
-    ref.read(userUIStateProvider.notifier).state = const UIState(isLoading: true);
-    try {
-      // 获取所有订单并筛选待支付的
-      final orders = await XBoardSDK.getOrders();
-      // status: 0=待付款, 1=开通中, 2=已取消, 3=已完成, 4=已折抵
-      final pendingOrders = orders.where((order) => order.status == 0).toList();
-
-      int canceledCount = 0;
-      for (final order in pendingOrders) {
-        if (order.tradeNo != null) {
-          try {
-            final success = await XBoardSDK.cancelOrder(order.tradeNo!);
-            if (success) {
-              canceledCount++;
-            }
-          } catch (e) {
-            commonPrint.log('取消订单失败: ${order.tradeNo}, 错误: $e');
-          }
-        }
-      }
-
-      ref.read(userUIStateProvider.notifier).state = const UIState(isLoading: false);
-      await loadPendingOrders();
-      commonPrint.log('取消订单成功，共取消 $canceledCount 个订单');
-      return canceledCount;
-    } catch (e) {
-      commonPrint.log('取消订单失败: $e');
-      ref.read(userUIStateProvider.notifier).state = UIState(
-        isLoading: false,
-        errorMessage: e.toString(),
-      );
-      return 0;
     }
   }
   void _clearPaymentData() {

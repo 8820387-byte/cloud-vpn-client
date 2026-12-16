@@ -61,27 +61,7 @@ class Windows {
     return true;
   }
 
-  _killProcess(int port) async {
-    final result = await Process.run('netstat', ['-ano']);
-    final lines = result.stdout.toString().trim().split('\n');
-    for (final line in lines) {
-      if (!line.contains(":$port") || !line.contains("LISTENING")) {
-        continue;
-      }
-      final parts = line.trim().split(RegExp(r'\s+'));
-      final pid = int.tryParse(parts.last);
-      if (pid != null) {
-        await Process.run('taskkill', ['/PID', pid.toString(), '/F']);
-      }
-    }
-  }
-
   Future<WindowsHelperServiceStatus> checkService() async {
-    // final qcResult = await Process.run('sc', ['qc', appHelperService]);
-    // final qcOutput = qcResult.stdout.toString();
-    // if (qcResult.exitCode != 0 || !qcOutput.contains(appPath.helperPath)) {
-    //   return WindowsHelperServiceStatus.none;
-    // }
     final result = await Process.run('sc', ['query', appHelperService]);
     if(result.exitCode != 0){
       return WindowsHelperServiceStatus.none;
@@ -94,41 +74,32 @@ class Windows {
   }
 
   Future<bool> registerService() async {
+    final hash = const String.fromEnvironment('CORE_SHA256');
+    if (!RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(hash)) return false;
     final status = await checkService();
 
     if (status == WindowsHelperServiceStatus.running) {
       return true;
     }
 
-    await _killProcess(helperPort);
-
-    final command = [
-      "/c",
-      if (status == WindowsHelperServiceStatus.presence) ...[
-        "sc",
-        "delete",
-        appHelperService,
-        "/force",
-        "&&",
-      ],
-      "sc",
-      "create",
-      appHelperService,
-      'binPath= "${appPath.helperPath}"',
-      'start= auto',
-      "&&",
-      "sc",
-      "start",
-      appHelperService,
-    ].join(" ");
-
-    final res = runas("cmd.exe", command);
-
-    await Future.delayed(
-      Duration(milliseconds: 300),
-    );
-
-    return res;
+    // A mismatched helper must never cause a reinstall/restart loop or
+    // termination of an unrelated process that owns the same port.
+    if (status == WindowsHelperServiceStatus.presence) {
+      final result = await Process.run('sc', ['query', appHelperService]);
+      if (!result.stdout.toString().contains('STOPPED')) return false;
+      if (!runas('sc.exe', 'start $appHelperService')) return false;
+    } else {
+      final command = '/c sc create $appHelperService '
+          'binPath= "${appPath.helperPath}" start= auto && sc start $appHelperService';
+      if (!runas('cmd.exe', command)) return false;
+    }
+    for (var attempt = 0; attempt < 8; attempt++) {
+      await Future.delayed(const Duration(milliseconds: 300));
+      if (await checkService() == WindowsHelperServiceStatus.running) {
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<bool> registerTask(String appName) async {

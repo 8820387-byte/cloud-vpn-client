@@ -203,6 +203,7 @@ abstract class ClashHandlerInterface with ClashInterface {
     return invoke<String>(
       method: ActionMethod.validateConfig,
       data: data,
+      onTimeout: () => throw TimeoutException('validateConfig'),
     );
   }
 
@@ -212,6 +213,7 @@ abstract class ClashHandlerInterface with ClashInterface {
       method: ActionMethod.updateConfig,
       data: json.encode(updateParams),
       timeout: Duration(minutes: 2),
+      onTimeout: () => throw TimeoutException('updateConfig'),
     );
   }
 
@@ -233,6 +235,7 @@ abstract class ClashHandlerInterface with ClashInterface {
       method: ActionMethod.setupConfig,
       data: data,
       timeout: Duration(minutes: 2),
+      onTimeout: () => throw TimeoutException('setupConfig'),
     );
   }
 
@@ -253,9 +256,11 @@ abstract class ClashHandlerInterface with ClashInterface {
 
   @override
   FutureOr<String> changeProxy(ChangeProxyParams changeProxyParams) {
+    // An empty reply is a successful acknowledgement, never a timeout.
     return invoke<String>(
       method: ActionMethod.changeProxy,
       data: json.encode(changeProxyParams),
+      onTimeout: () => throw TimeoutException('changeProxy'),
     );
   }
 

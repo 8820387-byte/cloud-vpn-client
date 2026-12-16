@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:fl_clash/clash/clash.dart';
+import 'package:fl_clash/clash/proxy_groups.dart';
 import 'package:fl_clash/common/archive.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
@@ -23,6 +24,7 @@ import 'views/profiles/override_profile.dart';
 
 class AppController {
   int? lastProfileModified;
+  String? _appliedProfileId;
 
   final BuildContext context;
   final WidgetRef _ref;
@@ -63,16 +65,10 @@ class AppController {
     debouncer.call(FunctionTag.savePreferences, savePreferences);
   }
 
-  changeProxyDebounce(String groupName, String proxyName) {
-    debouncer.call(FunctionTag.changeProxy,
-        (String groupName, String proxyName) async {
-      await changeProxy(
-        groupName: groupName,
-        proxyName: proxyName,
-      );
-      await updateGroups();
-    }, args: [groupName, proxyName]);
-  }
+  Future<void> _selectionQueue = Future<void>.value();
+  int _groupsVersion = 0;
+  String? _groupsProfileId;
+  bool _modeChanged = false;
 
   restartCore() async {
     commonPrint.log("restart core");
@@ -85,21 +81,31 @@ class AppController {
 
   updateStatus(bool isStart) async {
     if (isStart) {
+      final profile = _ref.read(currentProfileProvider);
+      if (profile == null) return;
+      // A listener without a successfully applied profile can leave the
+      // system proxy pointing at a port which has no usable routes.
+      if (!globalState.isStart &&
+          (_appliedProfileId != profile.id ||
+              lastProfileModified == null ||
+              _ref.read(groupsProvider).isEmpty ||
+              (await profile.check() &&
+                  await profile.profileLastModified != lastProfileModified))) {
+        await applyProfile(silence: true);
+        if (_appliedProfileId != profile.id ||
+            _ref.read(currentProfileIdProvider) != profile.id ||
+            lastProfileModified == null ||
+            (_ref.read(patchClashConfigProvider).mode != Mode.direct &&
+                _ref.read(currentGroupsStateProvider).value.isEmpty)) {
+          globalState.showNotifier('节点未就绪，请刷新订阅后重试');
+          return;
+        }
+      }
       await globalState.handleStart([
         updateRunTime,
         updateTraffic,
       ]);
-      final currentLastModified =
-          await _ref.read(currentProfileProvider)?.profileLastModified;
-      if (currentLastModified == null || lastProfileModified == null) {
-        addCheckIpNumDebounce();
-        return;
-      }
-      if (currentLastModified <= (lastProfileModified ?? 0)) {
-        addCheckIpNumDebounce();
-        return;
-      }
-      applyProfileDebounce();
+      addCheckIpNumDebounce();
     } else {
       await globalState.handleStop();
       await clashCore.resetTraffic();
@@ -161,11 +167,45 @@ class AppController {
     _ref.read(localIpProvider.notifier).value = await utils.getLocalIpAddress();
   }
 
-  Future<void> updateProfile(Profile profile) async {
-    final newProfile = await profile.update();
-    _ref
-        .read(profilesProvider.notifier)
-        .setProfile(newProfile.copyWith(isUpdating: false));
+  Future<void> updateProfile(
+    Profile profile, {
+    String? previousUrl,
+    bool showProgress = false,
+  }) async {
+    // Only the edit form can replace a URL. A late background refresh must
+    // never bring a deleted subscription back or replace a newer selection.
+    final expectedUrl = previousUrl ?? profile.url;
+    Profile? latest() => _ref.read(profilesProvider).where(
+          (p) => p.id == profile.id && p.url == expectedUrl,
+        ).firstOrNull;
+
+    final before = latest();
+    if (before == null) return;
+    if (showProgress) setProfile(before.copyWith(isUpdating: true));
+    try {
+      final refreshed = await profile.update(canWrite: () => latest() != null);
+      final current = latest();
+      if (current == null) return;
+      final target = previousUrl == null
+          ? current
+          : current.copyWith(
+              url: profile.url,
+              label: profile.label,
+              autoUpdate: profile.autoUpdate,
+              autoUpdateDuration: profile.autoUpdateDuration,
+            );
+      setProfile(target.copyWith(
+        lastUpdateDate: refreshed.lastUpdateDate,
+        subscriptionInfo: refreshed.subscriptionInfo,
+        isUpdating: false,
+      ));
+    } catch (_) {
+      final current = latest();
+      if (showProgress && current != null) {
+        setProfile(current.copyWith(isUpdating: false));
+      }
+      rethrow;
+    }
     if (profile.id == _ref.read(currentProfileIdProvider)) {
       applyProfileDebounce(silence: true);
     }
@@ -269,6 +309,11 @@ class AppController {
       ),
     );
     if (message.isNotEmpty) throw message;
+    if (_modeChanged &&
+        updateParams.mode == _ref.read(patchClashConfigProvider).mode) {
+      _modeChanged = false;
+      await _refreshRoute();
+    }
   }
 
   Future<Result<bool>> _requestAdmin(bool enableTun) async {
@@ -292,14 +337,19 @@ class AppController {
 
   Future<void> setupClashConfig() async {
     final commonScaffoldState = globalState.homeScaffoldKey.currentState;
-    if (commonScaffoldState?.mounted != true) return;
-    await commonScaffoldState?.loadingRun(() async {
+    if (commonScaffoldState == null || !commonScaffoldState.mounted) {
       await _setupClashConfig();
-    });
+      return;
+    }
+    await commonScaffoldState.loadingRun(_setupClashConfig);
   }
 
-  _setupClashConfig() async {
-    await _ref.read(currentProfileProvider)?.checkAndUpdate();
+  Future<void> _setupClashConfig() async {
+    final profile = _ref.read(currentProfileProvider);
+    lastProfileModified = null;
+    _appliedProfileId = null;
+    await profile?.checkAndUpdate();
+    final modified = await profile?.profileLastModified;
     final patchConfig = _ref.read(patchClashConfigProvider);
     final res = await _requestAdmin(patchConfig.tun.enable);
     if (res.isError) {
@@ -310,33 +360,33 @@ class AppController {
     final params = await globalState.getSetupParams(
       pathConfig: realPatchConfig,
     );
+    if (profile?.id != _ref.read(currentProfileIdProvider)) return;
     final message = await clashCore.setupConfig(params);
-    lastProfileModified = await _ref.read(
-      currentProfileProvider.select(
-        (state) => state?.profileLastModified,
-      ),
-    );
     if (message.isNotEmpty) {
       throw message;
     }
+    if (profile?.id != _ref.read(currentProfileIdProvider)) return;
+    lastProfileModified = modified;
+    _appliedProfileId = profile?.id;
   }
 
   Future _applyProfile() async {
     await clashCore.requestGc();
-    await setupClashConfig();
+    await _setupClashConfig();
     await updateGroups();
     await updateProviders();
   }
 
   Future applyProfile({bool silence = false}) async {
-    if (silence) {
-      await _applyProfile();
-    } else {
-      final commonScaffoldState = globalState.homeScaffoldKey.currentState;
-      if (commonScaffoldState?.mounted != true) return;
-      await commonScaffoldState?.loadingRun(() async {
+    final scaffold = globalState.homeScaffoldKey.currentState;
+    if (silence || scaffold == null || !scaffold.mounted) {
+      try {
         await _applyProfile();
-      });
+      } catch (error) {
+        commonPrint.log('配置加载失败：${error.runtimeType}');
+      }
+    } else {
+      await scaffold.loadingRun(_applyProfile);
     }
     addCheckIpNumDebounce();
   }
@@ -374,15 +424,26 @@ class AppController {
   }
 
   Future<void> updateGroups() async {
+    final version = ++_groupsVersion;
+    final profileId = _ref.read(currentProfileIdProvider);
     try {
-      _ref.read(groupsProvider.notifier).value = await retry(
+      final groups = await retry(
         task: () async {
           return await clashCore.getProxiesGroups();
         },
         retryIf: (res) => res.isEmpty,
       );
+      if (version == _groupsVersion &&
+          profileId == _ref.read(currentProfileIdProvider)) {
+        _groupsProfileId = profileId;
+        _ref.read(groupsProvider.notifier).value = groups;
+      }
     } catch (_) {
-      _ref.read(groupsProvider.notifier).value = [];
+      // A transient core timeout should not erase a working selector.
+      if (version == _groupsVersion &&
+          (profileId == null || profileId != _groupsProfileId)) {
+        _ref.read(groupsProvider.notifier).value = [];
+      }
     }
   }
 
@@ -400,19 +461,51 @@ class AppController {
     await preferences.saveConfig(globalState.config);
   }
 
-  changeProxy({
+  Future<void> changeProxy({
     required String groupName,
     required String proxyName,
-  }) async {
-    await clashCore.changeProxy(
-      ChangeProxyParams(
-        groupName: groupName,
-        proxyName: proxyName,
-      ),
-    );
-    if (_ref.read(appSettingProvider).closeConnections) {
-      clashCore.closeConnections();
+  }) {
+    final profileId = _ref.read(currentProfileIdProvider);
+    // Serialize rapid taps instead of dropping changes to unrelated groups.
+    return _selectionQueue = _selectionQueue.then((_) async {
+      if (profileId == null || profileId != _ref.read(currentProfileIdProvider)) {
+        return;
+      }
+      final groups = _ref.read(groupsProvider);
+      final peer = mirrorSelector(groupName, proxyName, {
+        for (final group in groups)
+          if (group.type == GroupType.Selector)
+            group.name: group.all.map((proxy) => proxy.name),
+      });
+      try {
+        for (final name in [groupName, if (peer != null) peer]) {
+          if (profileId != _ref.read(currentProfileIdProvider)) return;
+          final message = await clashCore.changeProxy(
+            ChangeProxyParams(groupName: name, proxyName: proxyName),
+          );
+          if (message.isNotEmpty) throw StateError('Selector rejected choice');
+          if (profileId != _ref.read(currentProfileIdProvider)) return;
+          updateCurrentSelectedMap(name, proxyName);
+        }
+      } catch (_) {
+        globalState.showNotifier(appLocalizations.xboardOperationFailed);
+      } finally {
+        await _refreshRoute();
+      }
+    });
+  }
+
+  Future<void> _refreshRoute() async {
+    detectionState.invalidateRoute();
+    try {
+      if (_ref.read(appSettingProvider).closeConnections &&
+          !await clashCore.closeConnections()) {
+        globalState.showNotifier(appLocalizations.xboardOperationFailed);
+      }
+    } catch (_) {
+      globalState.showNotifier(appLocalizations.xboardOperationFailed);
     }
+    await updateGroups();
     addCheckIpNumDebounce();
   }
 
@@ -540,7 +633,11 @@ class AppController {
         globalState.getCoreState(),
       );
     }
-    await applyProfile();
+    // Startup authentication mounts HomePage later. Its first frame will
+    // restore the matching subscription, even if the ID has not changed.
+    if (globalState.homeScaffoldKey.currentState?.mounted == true) {
+      await applyProfile();
+    }
   }
 
   init() async {
@@ -871,13 +968,17 @@ class AppController {
   }
 
   changeMode(Mode mode) {
+    if (_ref.read(patchClashConfigProvider).mode == mode) return;
+    _modeChanged = true;
     _ref.read(patchClashConfigProvider.notifier).updateState(
           (state) => state.copyWith(mode: mode),
         );
     if (mode == Mode.global) {
       updateCurrentGroupName(GroupName.GLOBAL.name);
+    } else if (mode == Mode.rule) {
+      final visible = _ref.read(currentGroupsStateProvider).value;
+      if (visible.isNotEmpty) updateCurrentGroupName(visible.first.name);
     }
-    addCheckIpNumDebounce();
   }
 
   updateAutoLaunch() {
@@ -898,18 +999,8 @@ class AppController {
   }
 
   updateMode() {
-    _ref.read(patchClashConfigProvider.notifier).updateState(
-      (state) {
-        final index = Mode.values.indexWhere((item) => item == state.mode);
-        if (index == -1) {
-          return null;
-        }
-        final nextIndex = index + 1 > Mode.values.length - 1 ? 0 : index + 1;
-        return state.copyWith(
-          mode: Mode.values[nextIndex],
-        );
-      },
-    );
+    final mode = _ref.read(patchClashConfigProvider).mode;
+    changeMode(Mode.values[(mode.index + 1) % Mode.values.length]);
   }
 
   handleAddOrUpdate(WidgetRef ref, [Rule? rule]) async {

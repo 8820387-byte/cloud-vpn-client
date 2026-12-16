@@ -1,4 +1,3 @@
-import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/views/proxies/proxies.dart';
@@ -34,9 +33,8 @@ class _NodeSelectorBarState extends ConsumerState<NodeSelectorBar> {
   }
   @override
   Widget build(BuildContext context) {
-    final groups = ref.watch(groupsProvider);
+    final groups = ref.watch(currentGroupsStateProvider).value;
     final selectedMap = ref.watch(selectedMapProvider);
-    final mode = ref.watch(patchClashConfigProvider.select((state) => state.mode));
     ref.listen(runTimeProvider, (previous, next) {
       final wasConnected = previous != null;
       final isConnected = next != null;
@@ -56,67 +54,17 @@ class _NodeSelectorBarState extends ConsumerState<NodeSelectorBar> {
     if (groups.isEmpty) {
       return _buildEmptyState(context);
     }
-    Group? currentGroup;
-    Proxy? currentProxy;
-    if (mode == Mode.global) {
-      currentGroup = groups.firstWhere(
-        (group) => group.name == GroupName.GLOBAL.name,
-        orElse: () => groups.first,
-      );
-    } else if (mode == Mode.rule) {
-      for (final group in groups) {
-        if (group.hidden == true) continue;
-        if (group.name == GroupName.GLOBAL.name) continue;
-        final selectedProxyName = selectedMap[group.name];
-        if (selectedProxyName != null && selectedProxyName.isNotEmpty) {
-          final referencedGroup = groups.firstWhere(
-            (g) => g.name == selectedProxyName,
-            orElse: () => group, // 如果没找到引用的组，就使用当前组
-          );
-          if (referencedGroup.name == selectedProxyName && referencedGroup.type == GroupType.URLTest) {
-            currentGroup = referencedGroup;
-            break;
-          } else {
-            currentGroup = group;
-            break;
-          }
-        }
-      }
-      if (currentGroup == null) {
-        currentGroup = groups.firstWhere(
-          (group) => group.hidden != true && group.name != GroupName.GLOBAL.name,
-          orElse: () => groups.first,
-        );
-        if (currentGroup.now != null && currentGroup.now!.isNotEmpty) {
-          final nowValue = currentGroup.now!;
-          final referencedGroup = groups.firstWhere(
-            (g) => g.name == nowValue,
-            orElse: () => currentGroup!,
-          );
-          if (referencedGroup.name == nowValue && referencedGroup.type == GroupType.URLTest) {
-            currentGroup = referencedGroup;
-          }
-        }
-      }
-    }
-    if (currentGroup == null || currentGroup.all.isEmpty) {
-      return _buildEmptyState(context);
-    }
-    final selectedProxyName = selectedMap[currentGroup.name] ?? "";
-    String realNodeName;
-    if (currentGroup.type == GroupType.URLTest) {
-      realNodeName = currentGroup.now ?? "";
-    } else {
-      realNodeName = currentGroup.getCurrentSelectedName(selectedProxyName);
-    }
-    if (realNodeName.isNotEmpty) {
-      currentProxy = currentGroup.all.firstWhere(
-        (proxy) => proxy.name == realNodeName,
-        orElse: () => currentGroup!.all.first,
-      );
-    } else {
-      currentProxy = currentGroup.all.first;
-    }
+    // The first visible group is the main route, even if AI or domestic
+    // policies have independent saved preferences.
+    final currentGroup = groups.first;
+    if (currentGroup.all.isEmpty) return _buildEmptyState(context);
+    final selected = currentGroup.getCurrentSelectedName(
+      selectedMap[currentGroup.name] ?? '',
+    );
+    final currentProxy = currentGroup.all.firstWhere(
+      (proxy) => proxy.name == selected,
+      orElse: () => currentGroup.all.first,
+    );
     _checkNodeChange(currentProxy);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),

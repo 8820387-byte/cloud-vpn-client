@@ -422,6 +422,7 @@ enum PageLabel {
   connections,
   plans,
   xboard,
+  s5,
   onlineSupport,
   invite,
   userCenter, // 个人中心占位

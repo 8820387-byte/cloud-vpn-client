@@ -64,7 +64,8 @@ class _EditProfileViewState extends State<EditProfileView> {
             ),
           ),
         );
-    final hasUpdate = widget.profile.url != profile.url;
+    final previousUrl = widget.profile.url;
+    final hasUpdate = previousUrl != profile.url;
     if (fileData != null) {
       if (profile.type == ProfileType.url && autoUpdate) {
         final res = await globalState.showMessage(
@@ -89,7 +90,7 @@ class _EditProfileViewState extends State<EditProfileView> {
             commonDuration,
           );
           if (hasUpdate) {
-            await appController.updateProfile(profile);
+            await appController.updateProfile(profile, previousUrl: previousUrl);
           }
         },
       );

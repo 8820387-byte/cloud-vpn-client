@@ -108,11 +108,10 @@ class ProxyCard extends StatelessWidget {
         false => proxy.name,
       };
       final appController = globalState.appController;
-      appController.updateCurrentSelectedMap(
-        groupName,
-        nextProxyName,
+      await appController.changeProxy(
+        groupName: groupName,
+        proxyName: nextProxyName,
       );
-      await appController.changeProxyDebounce(groupName, nextProxyName);
       return;
     }
     globalState.showNotifier(

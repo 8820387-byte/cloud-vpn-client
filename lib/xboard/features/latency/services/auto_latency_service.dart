@@ -303,151 +303,23 @@ class AutoLatencyService {
     }
   }
   Proxy? _getCurrentSelectedProxy() {
-    if (_ref == null || !_isRefValid()) {
-      XBoardLogger.warning('ref无效，无法获取当前代理');
-      return null;
-    }
-    try {
-      final groups = _ref!.read(groupsProvider);
-      final selectedMap = _ref!.read(selectedMapProvider);
-      final mode = _ref!.read(patchClashConfigProvider.select((state) => state.mode));
-      if (groups.isEmpty) {
-        XBoardLogger.debug('代理组为空，无法获取当前代理');
-        return null;
-      }
-      XBoardLogger.debug('当前模式: $mode, 组数量: ${groups.length}', null);
-      
-      Group? currentGroup = _findCurrentGroup(groups, selectedMap, mode);
-      if (currentGroup == null || currentGroup.all.isEmpty) {
-        XBoardLogger.debug('当前组为空或无代理节点');
-        return null;
-      }
-      
-      XBoardLogger.debug('找到当前组: ${currentGroup.name}, 类型: ${currentGroup.type}, 节点数: ${currentGroup.all.length}', null);
-      
-      Proxy? selectedProxy = _getSelectedProxyFromGroup(currentGroup, selectedMap, groups);
-      if (selectedProxy != null) {
-        XBoardLogger.debug('最终选中的代理: ${selectedProxy.name}');
-        return selectedProxy;
-      }
-      
-      final fallbackProxy = currentGroup.all.first;
-      XBoardLogger.debug('使用备用代理: ${fallbackProxy.name}');
-      return fallbackProxy;
-    } catch (e) {
-      XBoardLogger.error('获取当前代理失败', e);
-      return null;
-    }
+    final group = _getCurrentGroup();
+    if (group == null || group.all.isEmpty) return null;
+    final selected = group.getCurrentSelectedName(
+      _ref!.read(selectedMapProvider)[group.name] ?? '',
+    );
+    // Test the displayed selector itself. Load balancers do not have a
+    // single leaf, so probing their first child would give a false reading.
+    return group.all.firstWhere(
+      (proxy) => proxy.name == selected,
+      orElse: () => group.all.first,
+    );
   }
 
-  Group? _findCurrentGroup(List<Group> groups, Map<String, String> selectedMap, Mode mode) {
-    if (mode == Mode.global) {
-      return groups.firstWhere(
-        (group) => group.name == GroupName.GLOBAL.name,
-        orElse: () => groups.first,
-      );
-    } else if (mode == Mode.rule) {
-      for (final group in groups) {
-        if (group.hidden == true || group.name == GroupName.GLOBAL.name) continue;
-        final selectedProxyName = selectedMap[group.name];
-        if (selectedProxyName != null && selectedProxyName.isNotEmpty) {
-          final referencedGroup = groups.where((g) => g.name == selectedProxyName).firstOrNull;
-          if (referencedGroup != null && referencedGroup.type == GroupType.URLTest) {
-            return referencedGroup;
-          }
-          return group;
-        }
-      }
-      return groups.where(
-        (group) => group.hidden != true && group.name != GroupName.GLOBAL.name,
-      ).firstOrNull ?? groups.first;
-    }
-    return null;
-  }
-
-  Proxy? _getSelectedProxyFromGroup(Group group, Map<String, String> selectedMap, List<Group> allGroups) {
-    final selectedProxyName = selectedMap[group.name] ?? "";
-    XBoardLogger.debug('组 ${group.name} 的选中代理: $selectedProxyName');
-    
-    String realNodeName = "";
-    
-    if (group.type == GroupType.URLTest || group.type == GroupType.Fallback) {
-      realNodeName = group.now?.isNotEmpty == true ? group.now! : "";
-      if (realNodeName.isEmpty && group.all.isNotEmpty) {
-        realNodeName = group.all.first.name;
-        XBoardLogger.debug('${group.type}组now为空，使用第一个节点: $realNodeName');
-      }
-      XBoardLogger.debug('${group.type}组当前节点: $realNodeName');
-    } else {
-      if (selectedProxyName.isNotEmpty) {
-        final referencedGroup = allGroups.where((g) => g.name == selectedProxyName).firstOrNull;
-        if (referencedGroup != null) {
-          return _getSelectedProxyFromGroup(referencedGroup, selectedMap, allGroups);
-        } else {
-          final realName = group.getCurrentSelectedName(selectedProxyName);
-          if (realName != selectedProxyName && group.all.any((p) => p.name == realName)) {
-            realNodeName = realName;
-          } else if (group.all.any((p) => p.name == selectedProxyName)) {
-            realNodeName = selectedProxyName;
-          } else {
-            realNodeName = group.all.isNotEmpty ? group.all.first.name : "";
-            XBoardLogger.debug('选中的代理不存在，使用默认节点: $realNodeName');
-          }
-        }
-      } else {
-        realNodeName = group.all.isNotEmpty ? group.all.first.name : "";
-        XBoardLogger.debug('未选择代理，使用默认节点: $realNodeName');
-      }
-      XBoardLogger.debug('Selector组当前节点: $realNodeName');
-    }
-    
-    if (realNodeName.isNotEmpty && group.all.any((p) => p.name == realNodeName)) {
-      final proxy = group.all.firstWhere((proxy) => proxy.name == realNodeName);
-      final isRealProxy = !allGroups.any((g) => g.name == realNodeName);
-      if (isRealProxy) {
-        XBoardLogger.debug('找到真实代理节点: ${proxy.name}');
-        return proxy;
-      } else {
-        XBoardLogger.debug('节点 $realNodeName 是组引用，递归查找真实节点');
-        final referencedGroup = allGroups.firstWhere((g) => g.name == realNodeName);
-        return _getSelectedProxyFromGroup(referencedGroup, selectedMap, allGroups);
-      }
-    }
-    
-    XBoardLogger.debug('未找到有效的代理节点');
-    return null;
-  }
   Group? _getCurrentGroup() {
     if (_ref == null || !_isRefValid()) return null;
-    try {
-      final groups = _ref!.read(groupsProvider);
-      final selectedMap = _ref!.read(selectedMapProvider);
-      final mode = _ref!.read(patchClashConfigProvider.select((state) => state.mode));
-      if (groups.isEmpty) return null;
-      if (mode == Mode.global) {
-        return groups.firstWhere(
-          (group) => group.name == GroupName.GLOBAL.name,
-          orElse: () => groups.first,
-        );
-      } else if (mode == Mode.rule) {
-        for (final group in groups) {
-          if (group.hidden == true) continue;
-          if (group.name == GroupName.GLOBAL.name) continue;
-          final selectedProxyName = selectedMap[group.name];
-          if (selectedProxyName != null && selectedProxyName.isNotEmpty) {
-            return group;
-          }
-        }
-        return groups.firstWhere(
-          (group) => group.hidden != true && group.name != GroupName.GLOBAL.name,
-          orElse: () => groups.first,
-        );
-      }
-      return null;
-    } catch (e) {
-      XBoardLogger.error('获取当前组失败', e);
-      return null;
-    }
+    final groups = _ref!.read(currentGroupsStateProvider).value;
+    return groups.isEmpty ? null : groups.first;
   }
 }
 final autoLatencyService = AutoLatencyService();

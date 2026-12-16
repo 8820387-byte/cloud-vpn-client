@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/state.dart';
 import 'package:fl_clash/xboard/features/auth/providers/xboard_user_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,8 +13,6 @@ import 'package:fl_clash/xboard/features/subscription/services/subscription_stat
 import 'package:fl_clash/xboard/features/payment/pages/plans.dart';
 import 'package:fl_clash/xboard/features/auth/pages/login_page.dart';
 import 'package:fl_clash/xboard/features/online_support/pages/online_support_page.dart';
-import 'package:fl_clash/xboard/features/online_support/providers/chat_provider.dart';
-import 'package:fl_clash/xboard/features/online_support/services/service_config.dart';
 import '../widgets/subscription_usage_card.dart';
 import '../widgets/xboard_connect_button.dart';
 class XBoardHomePage extends ConsumerStatefulWidget {
@@ -24,56 +23,13 @@ class XBoardHomePage extends ConsumerStatefulWidget {
 class _XBoardHomePageState extends ConsumerState<XBoardHomePage> with PageMixin {
   @override
   Widget? get leading {
-    // 桌面端不显示联系客服按钮，因为已经在侧边栏中了
-    if (system.isDesktop || !CustomerSupportServiceConfig.isConfigServiceAvailable) {
-      return null;
-    }
-
-    // 使用 Consumer 来监听未读消息数
-    return Consumer(
-      builder: (context, ref, child) {
-        final chatState = ref.watch(chatProvider);
-        final unreadCount = chatState.unreadCount;
-
-        return TextButton(
-          onPressed: () {
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (context) => const OnlineSupportPage(),
-              ),
-            );
-          },
-          style: TextButton.styleFrom(
-            padding: EdgeInsets.zero,
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            overlayColor: Colors.transparent,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              BadgeIcon(
-                icon: Icon(
-                  Icons.support_agent,
-                  size: 16,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                count: unreadCount,
-                badgeSize: 14,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                appLocalizations.contactSupport,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Theme.of(context).colorScheme.primary,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+    if (system.isDesktop) return null;
+    return TextButton.icon(
+      onPressed: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const OnlineSupportPage()),
+      ),
+      icon: const Icon(Icons.support_agent, size: 18),
+      label: const Text('客服'),
     );
   }
 
@@ -107,10 +63,18 @@ class _XBoardHomePageState extends ConsumerState<XBoardHomePage> with PageMixin 
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_hasInitialized) return;
+      if (!mounted || _hasInitialized) return;
       _hasInitialized = true;
       final userState = ref.read(xboardUserProvider);
       if (userState.isAuthenticated) {
+        // A refresh can keep the same profile ID. Restore the authenticated
+        // user's cached file even when there is no provider change event.
+        final profile = ref.read(currentProfileProvider);
+        if (profile != null && profile.url.isNotEmpty &&
+            profile.url == userState.subscriptionInfo?.subscribeUrl &&
+            ref.read(currentGroupsStateProvider).value.isEmpty) {
+          globalState.appController.applyProfileDebounce(silence: true);
+        }
         Future.delayed(const Duration(seconds: 1), () {
           if (mounted) {
             subscriptionStatusChecker.checkSubscriptionStatusOnStartup(context, ref);
@@ -321,7 +285,8 @@ class _XBoardHomePageState extends ConsumerState<XBoardHomePage> with PageMixin 
             }
           });
         }
-      } catch (e) {
+      } catch (_) {
+        // 等待下次轮询，启动时核心可能仍在加载分组。
       }
     });
   }
@@ -337,4 +302,4 @@ class _XBoardHomePageState extends ConsumerState<XBoardHomePage> with PageMixin 
       }
     });
   }
-} 
+}

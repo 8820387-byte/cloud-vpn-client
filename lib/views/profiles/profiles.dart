@@ -45,18 +45,10 @@ class _ProfilesViewState extends State<ProfilesView> with PageMixin {
     final updateProfiles = profiles.map<Future>(
       (profile) async {
         if (profile.type == ProfileType.file) return;
-        globalState.appController.setProfile(
-          profile.copyWith(isUpdating: true),
-        );
         try {
-          await globalState.appController.updateProfile(profile);
+          await globalState.appController.updateProfile(profile, showProgress: true);
         } catch (e) {
           messages.add("${profile.label ?? profile.id}: $e \n");
-          globalState.appController.setProfile(
-            profile.copyWith(
-              isUpdating: false,
-            ),
-          );
         }
       },
     );
@@ -213,21 +205,7 @@ class ProfileItem extends StatelessWidget {
     final appController = globalState.appController;
     if (profile.type == ProfileType.file) return;
     await globalState.safeRun(silence: false, () async {
-      try {
-        appController.setProfile(
-          profile.copyWith(
-            isUpdating: true,
-          ),
-        );
-        await appController.updateProfile(profile);
-      } catch (e) {
-        appController.setProfile(
-          profile.copyWith(
-            isUpdating: false,
-          ),
-        );
-        rethrow;
-      }
+      await appController.updateProfile(profile, showProgress: true);
     });
   }
 

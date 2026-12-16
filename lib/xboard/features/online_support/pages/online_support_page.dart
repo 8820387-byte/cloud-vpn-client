@@ -1,343 +1,514 @@
+import 'package:fl_clash/xboard/sdk/src/xboard_client.dart';
 import 'package:flutter/material.dart';
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/xboard/features/online_support/models/message_model.dart';
-import 'package:fl_clash/xboard/features/online_support/providers/chat_provider.dart';
-import 'package:fl_clash/xboard/features/online_support/services/websocket_service.dart';
-import 'package:fl_clash/xboard/features/online_support/widgets/chat_message_widget.dart';
-import 'package:fl_clash/xboard/features/online_support/widgets/image_picker_widget.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-class OnlineSupportPage extends ConsumerStatefulWidget {
+import '../services/ticket_service.dart';
+
+final _tickets = TicketService(
+  get: (path) => XBoardClient.instance.sdk.httpService.getRequest(path),
+  post: (path, body) =>
+      XBoardClient.instance.sdk.httpService.postRequest(path, body),
+);
+
+String _time(DateTime? date) =>
+    date == null ? '' : DateFormat('yyyy-MM-dd HH:mm').format(date);
+
+void _notify(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+Future<void> _openPanel(BuildContext context) async {
+  try {
+    if (await launchUrl(
+      Uri.parse('https://cloud.ihezu.me/#/ticket'),
+      mode: LaunchMode.externalApplication,
+    )) {
+      return;
+    }
+  } catch (_) {
+    // The host might not have a browser registered.
+  }
+  if (context.mounted) _notify(context, '请在浏览器打开 cloud.ihezu.me 查看我的工单');
+}
+
+class OnlineSupportPage extends StatefulWidget {
   const OnlineSupportPage({super.key});
 
   @override
-  ConsumerState<OnlineSupportPage> createState() => _OnlineSupportPageState();
+  State<OnlineSupportPage> createState() => _OnlineSupportPageState();
 }
 
-class _OnlineSupportPageState extends ConsumerState<OnlineSupportPage> {
-  late final TextEditingController textController;
-  late final ScrollController scrollController;
+class _OnlineSupportPageState extends State<OnlineSupportPage> {
+  late Future<List<SupportTicket>> _items = _tickets.list();
 
-  @override
-  void initState() {
-    super.initState();
-    textController = TextEditingController();
-    scrollController = ScrollController();
+  void _refresh() => setState(() => _items = _tickets.list());
 
-    // 添加滚动监听器用于加载更多消息
-    scrollController.addListener(_onScroll);
-
-    // 标记用户进入对话页面
-    setUserOnSupportPage(true);
-
-    // WebSocket 连接已由 webSocketAutoConnectorProvider 自动管理
-    // 页面只负责显示消息,不再管理连接生命周期
-  }
-
-  void _onScroll() {
-    if (scrollController.position.pixels >=
-        scrollController.position.maxScrollExtent * 0.9) {
-      final chatState = ref.read(chatProvider);
-      final chatNotifier = ref.read(chatProvider.notifier);
-      if (!chatState.isLoadingMore && chatState.hasMoreMessages) {
-        chatNotifier.loadMoreMessages();
-      }
+  Future<void> _create() async {
+    final sent = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => const _Compose()));
+    if (sent == true && mounted) {
+      _notify(context, '工单已提交');
+      _refresh();
     }
   }
 
-  @override
-  void dispose() {
-    // 标记用户离开对话页面
-    setUserOnSupportPage(false);
-
-    scrollController.removeListener(_onScroll);
-    textController.dispose();
-    scrollController.dispose();
-    super.dispose();
+  Future<void> _view(SupportTicket ticket) async {
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => _Detail(id: ticket.id)));
+    if (mounted) _refresh();
   }
 
   @override
   Widget build(BuildContext context) {
-    final chatState = ref.watch(chatProvider);
-    final chatNotifier = ref.watch(chatProvider.notifier);
-
-    // 直接从全局 WebSocket 服务获取实时连接状态
-    final wsConnectionStatusAsync = ref.watch(wsConnectionStatusProvider);
-    final wsConnectionStatus = wsConnectionStatusAsync.when(
-      data: (status) => status,
-      loading: () => WebSocketStatus.connecting,
-      error: (_, __) => WebSocketStatus.error,
-    );
-
-    // 收到新消息时滚动到底部
-    void scrollToBottom() {
-      if (scrollController.hasClients) {
-        // 使用 Future.delayed 确保UI已经更新后再滚动
-        Future.delayed(const Duration(milliseconds: 100), () {
-          if (scrollController.hasClients) {
-            scrollController.animateTo(
-              0,
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOut,
-            );
-          }
-        });
-      }
-    }
-
-    // 发送文本消息
-    void sendMessage() {
-      final message = textController.text.trim();
-      if (message.isNotEmpty) {
-        // 立即清空输入框，提升用户体验
-        textController.clear();
-        // 发送消息
-        chatNotifier.sendMessage(message);
-        // 滚动到底部
-        scrollToBottom();
-      }
-    }
-
-    // 发送带附件的消息
-    void sendMessageWithAttachments(List<MessageAttachment> attachments) {
-      final message = textController.text.trim();
-      // 清空输入框
-      textController.clear();
-      // 发送消息
-      chatNotifier.sendMessageWithAttachments(
-        content: message,
-        attachments: attachments,
-      );
-      // 滚动到底部
-      scrollToBottom();
-      // 关闭底部弹窗
-      Navigator.of(context).pop();
-    }
-
-    // 显示图片选择器
-    void showImagePicker() {
-      showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (context) => ImagePickerWidget(
-          onAttachmentsSelected: sendMessageWithAttachments,
-          onCancel: () => Navigator.of(context).pop(),
-        ),
-      );
-    }
-
-
-    // 标记消息为已读
-    void markMessagesAsRead() {
-      final unreadMessageIds = chatState.messages
-          .where((m) => !m.read && m.senderType == SenderType.agent)
-          .map((m) => m.id.toString())
-          .toList();
-
-      if (unreadMessageIds.isNotEmpty) {
-        chatNotifier.markMessagesAsRead(unreadMessageIds);
-      }
-    }
-
-    // 获取连接状态文本和颜色(使用全局 WebSocket 服务的实时状态)
-    String getConnectionStatusText() {
-      switch (wsConnectionStatus) {
-        case WebSocketStatus.connected:
-          return appLocalizations.onlineSupportConnected;
-        case WebSocketStatus.connecting:
-          return appLocalizations.onlineSupportConnecting;
-        case WebSocketStatus.disconnected:
-          return appLocalizations.onlineSupportDisconnected;
-        case WebSocketStatus.error:
-          return appLocalizations.onlineSupportConnectionError;
-      }
-    }
-
-    Color getConnectionStatusColor() {
-      switch (wsConnectionStatus) {
-        case WebSocketStatus.connected:
-          return Colors.green;
-        case WebSocketStatus.connecting:
-          return Colors.orange;
-        case WebSocketStatus.disconnected:
-          return Colors.grey;
-        case WebSocketStatus.error:
-          return Colors.red;
-      }
-    }
-
-    // 页面构建
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          children: [
-            Text(appLocalizations.onlineSupportTitle),
-            // 连接状态显示在标题下方
-            Text(
-              getConnectionStatusText(),
-              style: TextStyle(
-                fontSize: 12,
-                color: getConnectionStatusColor(),
-              ),
-            ),
-          ],
-        ),
-        centerTitle: true,
-        // actions: [
-        //   // 添加清除历史按钮
-        //   IconButton(
-        //     icon: const Icon(Icons.delete_outline),
-        //     tooltip: '清除历史记录',
-        //     onPressed: showClearHistoryDialog,
-        //   ),
-        //   const SizedBox(width: 8),
-        // ],
-      ),
-      body: Column(
-        children: [
-          // 消息列表
-          Expanded(
-            child: chatState.isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : chatState.messages.isEmpty
-                    ? Center(child: Text(appLocalizations.onlineSupportNoMessages))
-                    : CustomScrollView(
-                        controller: scrollController,
-                        // 反转滚动视图，使最新消息在底部
-                        reverse: true,
-                        slivers: [
-                          SliverList(
-                            delegate: SliverChildBuilderDelegate(
-                              (context, index) {
-                                // 获取消息
-                                final message = chatState.messages[index];
-
-                                // 标记客服消息为已读
-                                if (message.senderType == SenderType.agent &&
-                                    !message.read) {
-                                  // 使用Future.microtask避免在构建过程中修改状态
-                                  Future.microtask(() => markMessagesAsRead());
-                                }
-
-                                // 返回消息组件
-                                return Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 4,
-                                    horizontal: 8,
-                                  ),
-                                  child: ChatMessageWidget(
-                                    message: message.content,
-                                    isFromUser:
-                                        message.senderType == SenderType.user,
-                                    timestamp: message.createdAt,
-                                    attachments: message.attachments,
-                                  ),
-                                );
-                              },
-                              childCount: chatState.messages.length,
-                            ),
-                          ),
-                          // 加载更多指示器
-                          if (chatState.isLoadingMore)
-                            const SliverToBoxAdapter(
-                              child: Center(
-                                child: Padding(
-                                  padding: EdgeInsets.all(8.0),
-                                  child: CircularProgressIndicator(),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+        title: const Text('我的工单'),
+        actions: [
+          IconButton(
+            onPressed: _refresh,
+            tooltip: '刷新',
+            icon: const Icon(Icons.refresh),
           ),
-
-          // 错误提示
-          if (chatState.isError)
-            Container(
-              color: Colors.red.withValues(alpha: 0.1),
-              padding: const EdgeInsets.all(8),
-              width: double.infinity,
-              child: Text(
-                chatState.errorMessage,
-                style: const TextStyle(
-                  color: Colors.red,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ),
-
-          // 输入区域
-          Container(
-            padding: const EdgeInsets.all(8.0),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              boxShadow: const [
-                BoxShadow(
-                  color: Colors.black12,
-                  offset: Offset(0, -1),
-                  blurRadius: 4,
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                // 图片选择按钮
-                IconButton(
-                  onPressed: chatState.isSending ? null : showImagePicker,
-                  icon: Icon(
-                    Icons.image,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  tooltip: appLocalizations.onlineSupportSendImage,
-                ),
-                const SizedBox(width: 4),
-
-                // 文本输入框
-                Expanded(
-                  child: TextField(
-                    controller: textController,
-                    decoration: InputDecoration(
-                      hintText: appLocalizations.onlineSupportInputHint,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: BorderSide.none,
-                      ),
-                      filled: true,
-                      fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                    ),
-                    maxLines: null,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => sendMessage(),
-                  ),
-                ),
-                const SizedBox(width: 8),
-
-                // 发送按钮
-                CircleAvatar(
-                  backgroundColor: Theme.of(context).colorScheme.primary,
-                  child: chatState.isSending
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                          ),
-                        )
-                      : IconButton(
-                          icon: const Icon(Icons.send, color: Colors.white),
-                          onPressed: chatState.isSending ? null : sendMessage,
-                        ),
-                ),
-              ],
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton.icon(
+              onPressed: _create,
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('新建工单'),
             ),
           ),
         ],
+      ),
+      body: _Content<List<SupportTicket>>(
+        future: _items,
+        refresh: _refresh,
+        builder: (items) {
+          if (items.isEmpty) {
+            return Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircleAvatar(
+                      radius: 36,
+                      backgroundColor: theme.colorScheme.primaryContainer,
+                      child: Icon(
+                        Icons.support_agent,
+                        size: 36,
+                        color: theme.colorScheme.onPrimaryContainer,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Text('还没有工单', style: theme.textTheme.titleLarge),
+                    const SizedBox(height: 8),
+                    Text(
+                      '向客服提交问题后，可以在这里查看进度和回复。',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 18),
+                    OutlinedButton(
+                      onPressed: _create,
+                      child: const Text('联系支持'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          return ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            itemCount: items.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (_, i) {
+              final item = items[i];
+              return Card.outlined(
+                margin: EdgeInsets.zero,
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
+                  title: Text(
+                    item.subject,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    '#${item.id}   ${_time(item.updatedAt)}',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  trailing: _Status(item),
+                  onTap: () => _view(item),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Status extends StatelessWidget {
+  const _Status(this.ticket);
+  final SupportTicket ticket;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: ticket.canReply
+            ? colors.primaryContainer
+            : colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        child: Text(
+          ticket.stateLabel,
+          style: TextStyle(
+            color: ticket.canReply
+                ? colors.onPrimaryContainer
+                : colors.onSurfaceVariant,
+            fontSize: 13,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Content<T extends Object> extends StatelessWidget {
+  const _Content({
+    required this.future,
+    required this.refresh,
+    required this.builder,
+  });
+  final Future<T> future;
+  final VoidCallback refresh;
+  final Widget Function(T) builder;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: FutureBuilder<T>(
+              future: future,
+              builder: (_, snap) {
+                if (snap.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (!snap.hasData) {
+                  return Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.cloud_off_outlined, size: 36),
+                          const SizedBox(height: 12),
+                          const Text(
+                            '暂时无法加载工单，请检查网络和登录状态。',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 12),
+                          FilledButton.tonal(
+                            onPressed: refresh,
+                            child: const Text('重新加载'),
+                          ),
+                          TextButton(
+                            onPressed: () => _openPanel(context),
+                            child: const Text('在官网查看工单'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+                return builder(snap.requireData);
+              },
+            ),
+          ),
+        ),
+      );
+}
+
+class _Detail extends StatefulWidget {
+  const _Detail({required this.id});
+  final int id;
+
+  @override
+  State<_Detail> createState() => _DetailState();
+}
+
+class _DetailState extends State<_Detail> {
+  late Future<SupportTicket> _item = _tickets.detail(widget.id);
+
+  void _refresh() => setState(() => _item = _tickets.detail(widget.id));
+
+  Future<void> _reply(SupportTicket ticket) async {
+    final sent = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => _Compose(ticket: ticket)));
+    if (sent == true && mounted) {
+      _notify(context, '回复已发送');
+      _refresh();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('工单 #${widget.id}'),
+        actions: [
+          IconButton(
+            onPressed: _refresh,
+            tooltip: '刷新',
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: _Content<SupportTicket>(
+        future: _item,
+        refresh: _refresh,
+        builder: (item) => Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: SelectableText(
+                          item.subject,
+                          style: theme.textTheme.titleLarge,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      _Status(item),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (item.messages.isEmpty)
+                    TextButton(
+                      onPressed: () => _openPanel(context),
+                      child: const Text('暂无消息，在官网查看工单'),
+                    ),
+                  for (final msg in item.messages)
+                    Card.filled(
+                      margin: const EdgeInsets.symmetric(vertical: 6),
+                      color: msg.mine == true
+                          ? theme.colorScheme.surfaceContainer
+                          : theme.colorScheme.primaryContainer,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 12,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  msg.mine == null
+                                      ? '消息'
+                                      : msg.mine!
+                                          ? '我'
+                                          : '客服',
+                                  style: theme.textTheme.titleSmall,
+                                ),
+                                Text(
+                                  _time(msg.sentAt),
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            SelectableText(msg.body),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: item.canReply
+                  ? SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () => _reply(item),
+                        icon: const Icon(Icons.reply),
+                        label: const Text('回复工单'),
+                      ),
+                    )
+                  : Text(item.status == 1 ? '工单已关闭，如有其他问题请新建工单。' : '请刷新工单状态。'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Compose extends StatefulWidget {
+  const _Compose({this.ticket});
+  final SupportTicket? ticket;
+
+  @override
+  State<_Compose> createState() => _ComposeState();
+}
+
+class _ComposeState extends State<_Compose> {
+  final _form = GlobalKey<FormState>();
+  final _subject = TextEditingController();
+  final _message = TextEditingController();
+  int _level = 1;
+  bool _sending = false;
+  bool _failed = false;
+
+  @override
+  void dispose() {
+    _subject.dispose();
+    _message.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_sending || !_form.currentState!.validate()) return;
+    setState(() {
+      _sending = true;
+      _failed = false;
+    });
+    try {
+      final ticket = widget.ticket;
+      if (ticket != null) {
+        await _tickets.reply(ticket, _message.text);
+      } else {
+        await _tickets.create(_subject.text, _message.text, _level);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _failed = true;
+          _sending = false;
+        });
+      }
+      return;
+    }
+    if (mounted) Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ticket = widget.ticket;
+    return PopScope(
+      canPop: !_sending,
+      child: Scaffold(
+        appBar: AppBar(title: Text(ticket == null ? '新建工单' : '回复工单')),
+        body: SafeArea(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: Form(
+                key: _form,
+                child: ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    if (ticket == null) ...[
+                      TextFormField(
+                        controller: _subject,
+                        enabled: !_sending,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: '主题',
+                          hintText: '简要说明需要帮助的问题',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (s) =>
+                            (s ?? '').trim().isEmpty ? '请输入主题' : null,
+                      ),
+                      const SizedBox(height: 20),
+                      Text('优先级', style: theme.textTheme.titleSmall),
+                      const SizedBox(height: 8),
+                      SegmentedButton<int>(
+                        segments: const [
+                          ButtonSegment(value: 0, label: Text('低')),
+                          ButtonSegment(value: 1, label: Text('中')),
+                          ButtonSegment(value: 2, label: Text('高')),
+                        ],
+                        selected: {_level},
+                        onSelectionChanged: _sending
+                            ? null
+                            : (values) => setState(() => _level = values.first),
+                      ),
+                    ] else
+                      Text(ticket.subject, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 20),
+                    TextFormField(
+                      controller: _message,
+                      enabled: !_sending,
+                      minLines: 5,
+                      maxLines: 12,
+                      keyboardType: TextInputType.multiline,
+                      decoration: InputDecoration(
+                        labelText: ticket == null ? '问题描述' : '回复内容',
+                        hintText:
+                            ticket == null ? '请提供设备型号、出错时间和具体表现' : '请输入回复内容',
+                        alignLabelWithHint: true,
+                        border: const OutlineInputBorder(),
+                      ),
+                      validator: (s) =>
+                          (s ?? '').trim().isEmpty ? '请输入内容' : null,
+                    ),
+                    const SizedBox(height: 10),
+                    Text('请勿发送密码、验证码或订阅链接。', style: theme.textTheme.bodySmall),
+                    const SizedBox(height: 20),
+                    if (_failed) ...[
+                      Text(
+                        '未能确认提交结果。请先查看官网工单，避免重复发送。',
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                      TextButton(
+                        onPressed: () => _openPanel(context),
+                        child: const Text('在官网查看工单'),
+                      ),
+                    ],
+                    FilledButton(
+                      onPressed: _sending ? null : _send,
+                      child: Text(
+                        _sending
+                            ? '正在提交…'
+                            : ticket == null
+                                ? '提交工单'
+                                : '发送回复',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

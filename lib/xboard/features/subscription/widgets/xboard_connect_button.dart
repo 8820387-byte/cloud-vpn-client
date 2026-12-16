@@ -53,8 +53,12 @@ class _XBoardConnectButtonState extends ConsumerState<XBoardConnectButton>
     updateController();
     debouncer.call(
       FunctionTag.updateStatus,
-      () {
-        globalState.appController.updateStatus(isStart);
+        () async {
+          await globalState.appController.updateStatus(isStart);
+          if (mounted && isStart && !globalState.isStart) {
+            isStart = false;
+            updateController();
+          }
       },
       duration: commonDuration,
     );
@@ -214,4 +218,4 @@ class _XBoardConnectButtonState extends ConsumerState<XBoardConnectButton>
       ),
     );
   }
-} 
+}

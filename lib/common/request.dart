@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/ip_probe.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/cupertino.dart';
@@ -91,37 +92,42 @@ class Request {
     "https://ipinfo.io/json/": IpInfo.fromIpInfoIoJson,
   };
 
-  Future<Result<IpInfo?>> checkIp({CancelToken? cancelToken}) async {
-    var failureCount = 0;
-    final futures = _ipInfoSources.entries.map((source) async {
-      final Completer<Result<IpInfo?>> completer = Completer();
-      final future = Dio().get<Map<String, dynamic>>(
-        source.key,
-        cancelToken: cancelToken,
-        options: Options(
-          responseType: ResponseType.json,
-        ),
-      );
-      future.then((res) {
-        if (res.statusCode == HttpStatus.ok && res.data != null) {
-          completer.complete(Result.success(source.value(res.data!)));
-        } else {
-          failureCount++;
-          if (failureCount == _ipInfoSources.length) {
-            completer.complete(Result.success(null));
-          }
-        }
-      }).catchError((e) {
-        failureCount++;
-        if (e == DioExceptionType.cancel) {
-          completer.complete(Result.error("cancelled"));
-        }
-      });
-      return completer.future;
+  Future<IpInfo?> checkIp({required CancelToken cancelToken}) async {
+    final started = globalState.appState.runTime != null;
+    final port = globalState.config.patchClashConfig.mixedPort;
+    final route = started ? 'PROXY $localhost:$port' : 'DIRECT';
+    final client = Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 4),
+      receiveTimeout: const Duration(seconds: 5),
+      headers: {'Cache-Control': 'no-cache'},
+    ));
+    client.httpClientAdapter = IOHttpClientAdapter(createHttpClient: () {
+      // A fresh pool prevents reusing tunnels opened on the previous route.
+      // Never fall back to a direct request while the proxy is active.
+      return HttpClient()
+        ..badCertificateCallback = null
+        ..findProxy = (_) => route;
     });
-    final res = await Future.any(futures);
-    cancelToken?.cancel();
-    return res;
+    try {
+      return await firstValidProbe<IpInfo>(
+        _ipInfoSources.entries.map((source) => () async {
+          final response = await client.get<Map<String, dynamic>>(
+            source.key,
+            cancelToken: cancelToken,
+          );
+          final body = response.data;
+          if (response.statusCode != HttpStatus.ok || body == null) return null;
+          final info = source.value(body);
+          if (InternetAddress.tryParse(info.ip) == null ||
+              !RegExp(r'^[a-zA-Z]{2}$').hasMatch(info.countryCode)) {
+            return null;
+          }
+          return info;
+        }),
+      );
+    } finally {
+      client.close(force: true);
+    }
   }
 
   Future<bool> pingHelper() async {

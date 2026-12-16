@@ -478,9 +478,7 @@ final globalState = GlobalState();
 
 class DetectionState {
   static DetectionState? _instance;
-  bool? _preIsStart;
-  Timer? _setTimeoutTimer;
-  CancelToken? cancelToken;
+  CancelToken? _activeProbe;
 
   final state = ValueNotifier<NetworkDetectionState>(
     const NetworkDetectionState(
@@ -497,73 +495,40 @@ class DetectionState {
     return _instance!;
   }
 
-  startCheck() {
-    debouncer.call(
-      FunctionTag.checkIp,
-      _checkIp,
-      duration: Duration(
-        milliseconds: 1200,
-      ),
-    );
-  }
-
-  _checkIp() async {
-    final appState = globalState.appState;
-    final isInit = appState.isInit;
-    if (!isInit) return;
-    final isStart = appState.runTime != null;
-    if (_preIsStart == false &&
-        _preIsStart == isStart &&
-        state.value.ipInfo != null) {
-      return;
-    }
-    _clearSetTimeoutTimer();
-    state.value = state.value.copyWith(
+  void invalidateRoute() {
+    _activeProbe?.cancel();
+    _activeProbe = null;
+    state.value = const NetworkDetectionState(
       isLoading: true,
+      isTesting: false,
       ipInfo: null,
     );
-    _preIsStart = isStart;
-    if (cancelToken != null) {
-      cancelToken!.cancel();
-      cancelToken = null;
-    }
-    cancelToken = CancelToken();
-    state.value = state.value.copyWith(
-      isTesting: true,
-    );
-    final res = await request.checkIp(cancelToken: cancelToken);
-    if (res.isError) {
-      state.value = state.value.copyWith(
-        isLoading: true,
-        ipInfo: null,
-      );
-      return;
-    }
-    final ipInfo = res.data;
-    state.value = state.value.copyWith(
-      isTesting: false,
-    );
-    if (ipInfo != null) {
-      state.value = state.value.copyWith(
-        isLoading: false,
-        ipInfo: ipInfo,
-      );
-      return;
-    }
-    _clearSetTimeoutTimer();
-    _setTimeoutTimer = Timer(const Duration(milliseconds: 300), () {
-      state.value = state.value.copyWith(
-        isLoading: false,
-        ipInfo: null,
-      );
-    });
   }
 
-  _clearSetTimeoutTimer() {
-    if (_setTimeoutTimer != null) {
-      _setTimeoutTimer?.cancel();
-      _setTimeoutTimer = null;
-    }
+  void startCheck() {
+    _activeProbe?.cancel();
+    final token = _activeProbe = CancelToken();
+    state.value = const NetworkDetectionState(
+      isLoading: true,
+      isTesting: true,
+      ipInfo: null,
+    );
+    debouncer.call(
+      FunctionTag.checkIp,
+      () async {
+        if (!identical(_activeProbe, token)) return;
+        final result = await request.checkIp(cancelToken: token);
+        // A response that was in flight during a switch must not win.
+        if (!identical(_activeProbe, token)) return;
+        _activeProbe = null;
+        state.value = NetworkDetectionState(
+          isTesting: false,
+          isLoading: false,
+          ipInfo: result,
+        );
+      },
+      duration: const Duration(milliseconds: 400),
+    );
   }
 }
 

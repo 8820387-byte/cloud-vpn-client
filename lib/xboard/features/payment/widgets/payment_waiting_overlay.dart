@@ -219,7 +219,7 @@ class _PaymentWaitingOverlayState extends State<PaymentWaitingOverlay>
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.black.withOpacity(0.5),
+      color: Colors.black.withValues(alpha: 0.5),
       child: FadeTransition(
         opacity: _fadeAnimation,
         child: Center(
@@ -240,7 +240,7 @@ class _PaymentWaitingOverlayState extends State<PaymentWaitingOverlay>
                         width: 80,
                         height: 80,
                         decoration: BoxDecoration(
-                          color: _getStepColor(_currentStep).withOpacity(0.1),
+                          color: _getStepColor(_currentStep).withValues(alpha: 0.1),
                           shape: BoxShape.circle,
                           border: Border.all(
                             color: _getStepColor(_currentStep),
@@ -271,7 +271,7 @@ class _PaymentWaitingOverlayState extends State<PaymentWaitingOverlay>
                   _getStepDescription(_currentStep),
                   style: TextStyle(
                     fontSize: 14,
-                    color: Theme.of(context).colorScheme.onSurface.withOpacity(0.7),
+                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
                     height: 1.5,
                   ),
                   textAlign: TextAlign.center,

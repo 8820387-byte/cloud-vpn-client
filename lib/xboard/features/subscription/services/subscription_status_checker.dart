@@ -25,7 +25,8 @@ class SubscriptionStatusChecker {
       commonPrint.log('[SubscriptionStatusChecker] 订阅状态检查正在进行中，跳过重复请求');
       return;
     }
-    if (_lastCheckTime != null && now.difference(_lastCheckTime!).inSeconds < 30) {
+    if (_lastCheckTime != null && now.difference(_lastCheckTime!).inSeconds < 30 &&
+        ref.read(profileImportProvider).lastResult?.isSuccess == true) {
       commonPrint.log('[SubscriptionStatusChecker] 距离上次检查不到30秒，跳过重复请求');
       return;
     }
@@ -40,11 +41,13 @@ class SubscriptionStatusChecker {
         return;
       }
       commonPrint.log('[SubscriptionStatusChecker] 用户已登录，开始获取订阅状态...');
-      await userNotifier.refreshSubscriptionInfo();
-      await Future.delayed(const Duration(milliseconds: 500));
+      await userNotifier.refreshSubscriptionInfo(importProfile: false);
       if (!context.mounted) return;
       final updatedUserState = ref.read(xboardUserProvider);
-      final profileSubscriptionInfo = ref.read(currentProfileProvider)?.subscriptionInfo;
+      final profile = ref.read(currentProfileProvider);
+      final profileSubscriptionInfo = profile?.url == updatedUserState.subscriptionInfo?.subscribeUrl
+          ? profile?.subscriptionInfo
+          : null;
       final statusResult = subscriptionStatusService.checkSubscriptionStatus(
         userState: updatedUserState,
         profileSubscriptionInfo: profileSubscriptionInfo,
@@ -58,16 +61,16 @@ class SubscriptionStatusChecker {
           statusResult,
         );
       } else {
-        if (statusResult.type == SubscriptionStatusType.valid && 
+        if (statusResult.type == SubscriptionStatusType.valid &&
             updatedUserState.subscriptionInfo?.subscribeUrl?.isNotEmpty == true) {
           commonPrint.log('[SubscriptionStatusChecker] 订阅状态正常，开始导入配置...');
-          ref.read(profileImportProvider.notifier).importSubscription(
+          await ref.read(profileImportProvider.notifier).importSubscription(
             updatedUserState.subscriptionInfo!.subscribeUrl!
           );
         }
       }
     } catch (e) {
-      commonPrint.log('[SubscriptionStatusChecker] 检查订阅状态时出错: $e');
+      commonPrint.log('[SubscriptionStatusChecker] 检查订阅状态时出错：${e.runtimeType}');
     } finally {
       _isChecking = false;
     }
@@ -120,7 +123,7 @@ class SubscriptionStatusChecker {
       );
       return subscriptionStatusService.shouldShowStartupDialog(statusResult);
     } catch (e) {
-      commonPrint.log('[SubscriptionStatusChecker] 检查订阅提醒状态出错: $e');
+      commonPrint.log('[SubscriptionStatusChecker] 检查订阅提醒状态出错：${e.runtimeType}');
       return false;
     }
   }

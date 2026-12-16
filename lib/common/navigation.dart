@@ -4,11 +4,9 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/xboard/features/payment/pages/plans.dart';
 import 'package:fl_clash/xboard/features/subscription/pages/xboard_home_page.dart';
 import 'package:fl_clash/xboard/features/online_support/pages/online_support_page.dart';
-import 'package:fl_clash/xboard/features/online_support/services/service_config.dart';
+import 'package:fl_clash/xboard/features/s5/s5_page.dart';
 import 'package:fl_clash/xboard/features/invite/pages/invite_page.dart';
-import 'package:fl_clash/xboard/features/shared/shared.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class Navigation {
   static Navigation? _instance;
@@ -48,17 +46,18 @@ class Navigation {
         ),
         modes: [NavigationItemMode.desktop],
       ),
-      if (CustomerSupportServiceConfig.isConfigServiceAvailable)
-        const NavigationItem(
-          icon: Icon(Icons.support_agent),
-          label: PageLabel.onlineSupport,
-          view: OnlineSupportPage(
-            key: GlobalObjectKey(
-              PageLabel.onlineSupport,
-            ),
-          ),
-          modes: [NavigationItemMode.desktop],
-        ),
+      const NavigationItem(
+        icon: Icon(Icons.shield_outlined),
+        label: PageLabel.s5,
+        view: S5Page(key: GlobalObjectKey(PageLabel.s5), embedded: true),
+        modes: [NavigationItemMode.desktop, NavigationItemMode.mobile],
+      ),
+      const NavigationItem(
+        icon: Icon(Icons.support_agent),
+        label: PageLabel.onlineSupport,
+        view: OnlineSupportPage(key: GlobalObjectKey(PageLabel.onlineSupport)),
+        modes: [NavigationItemMode.desktop],
+      ),
       const NavigationItem(
         icon: Icon(Icons.people),
         label: PageLabel.invite,

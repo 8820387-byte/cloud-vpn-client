@@ -90,10 +90,6 @@ class Tray {
               checked: trayState.selectedMap[group.name] == proxy.name,
               onClick: (_) {
                 final appController = globalState.appController;
-                appController.updateCurrentSelectedMap(
-                  group.name,
-                  proxy.name,
-                );
                 appController.changeProxy(
                   groupName: group.name,
                   proxyName: proxy.name,

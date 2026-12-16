@@ -292,10 +292,9 @@ extension GroupExt on Group {
   String get realNow => now ?? "";
 
   String getCurrentSelectedName(String proxyName) {
-    if (type.isComputedSelected) {
-      return realNow.isNotEmpty ? realNow : proxyName;
-    }
-    return proxyName.isNotEmpty ? proxyName : realNow;
+    // The saved preference may be stale after a subscription change.
+    if (realNow.isNotEmpty) return realNow;
+    return all.any((proxy) => proxy.name == proxyName) ? proxyName : '';
   }
 }
 
