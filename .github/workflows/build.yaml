@@ -24,8 +24,9 @@ jobs:
         include:
           - platform: android
             os: ubuntu-latest
+            arch: arm64
           - platform: windows
-            os: windows-latest
+            os: windows-2022
             arch: amd64
           - platform: macos
             os: macos-latest
@@ -35,6 +36,12 @@ jobs:
             arch: amd64
 
     steps:
+      - name: Free Disk Space (Android)
+        if: matrix.platform == 'android'
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/share/swift || true
+          df -h
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
