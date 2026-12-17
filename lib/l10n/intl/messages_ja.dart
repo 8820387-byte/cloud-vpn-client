@@ -200,7 +200,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "direct": MessageLookupByLibrary.simpleMessage("ダイレクト"),
     "disclaimer": MessageLookupByLibrary.simpleMessage("重要なお知らせ"),
     "disclaimerDesc": MessageLookupByLibrary.simpleMessage(
-      "このソフトウェアは現在公開ベータ段階です。更新の通知を受け取った場合は、速やかに更新してください。古いバージョンではサービスが不安定になったり、使用できなくなる場合があります。",
+      "接続を安定させるため、Cloud. を最新の状態に保ってください。更新前に設定を保存してください。インストール中はプロキシの接続が一時的に切れます。",
     ),
     "discoverNewVersion": MessageLookupByLibrary.simpleMessage("新バージョンを発見"),
     "discovery": MessageLookupByLibrary.simpleMessage("新しいバージョンを発見"),

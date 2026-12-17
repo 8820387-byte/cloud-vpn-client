@@ -8,6 +8,7 @@ import 'package:archive/archive.dart';
 import 'package:fl_clash/clash/clash.dart';
 import 'package:fl_clash/clash/proxy_groups.dart';
 import 'package:fl_clash/common/archive.dart';
+import 'package:fl_clash/common/mac_updates.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -19,6 +20,8 @@ import 'package:path/path.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'common/common.dart';
+import 'xboard/features/update_check/services/upgrade_review.dart';
+import 'xboard/features/update_check/services/upgrade_runtime.dart';
 import 'models/models.dart';
 import 'views/profiles/override_profile.dart';
 
@@ -71,6 +74,7 @@ class AppController {
   bool _modeChanged = false;
 
   restartCore() async {
+    if (macUpdates.preparing || upgradeGate.blocked) return;
     commonPrint.log("restart core");
     await clashService?.reStart();
     await _initCore();
@@ -79,8 +83,23 @@ class AppController {
     }
   }
 
+  Future<bool> reviewUpgrade() async {
+    final ok = await upgradeGate.check(runtimeUpgradeReview(_ref), () async {
+      if (globalState.isStart) await updateStatus(false);
+      await applyProfile(silence: true);
+      if (lastProfileModified == null ||
+          _appliedProfileId != _ref.read(currentProfileIdProvider)) {
+        throw const ReviewFailure('订阅配置未就绪，请刷新后再试。');
+      }
+    });
+    return ok && !upgradeGate.blocked;
+  }
+
   updateStatus(bool isStart) async {
+    if (Platform.isMacOS && macUpdates.preparing) return;
     if (isStart) {
+      if (upgradeGate.handingOff || upgradeGate.checking) return;
+      if (upgradeGate.needsReview && !await reviewUpgrade()) return;
       final profile = _ref.read(currentProfileProvider);
       if (profile == null) return;
       // A listener without a successfully applied profile can leave the
@@ -578,6 +597,10 @@ class AppController {
   }
 
   handleExit() async {
+    if (Platform.isMacOS &&
+        (macUpdates.preparing || await macUpdates.requestQuit())) {
+      return;
+    }
     Future.delayed(commonDuration, () {
       system.exit();
     });
@@ -711,6 +734,10 @@ class AppController {
   _initStatus() async {
     if (Platform.isAndroid) {
       await globalState.updateStartTime();
+    }
+    if (upgradeGate.blocked) {
+      if (globalState.isStart) await updateStatus(false);
+      return;
     }
     final status = globalState.isStart == true
         ? true

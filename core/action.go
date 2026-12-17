@@ -66,6 +66,10 @@ func handleAction(action *Action, result ActionResult) {
 	case getProxiesMethod:
 		result.success(handleGetProxies())
 		return
+	case verifyS5ExitMethod:
+		data, ok := action.Data.(string)
+		result.success(ok && handleVerifyS5Exit(data))
+		return
 	case changeProxyMethod:
 		data := action.Data.(string)
 		handleChangeProxy(data, func(value string) {

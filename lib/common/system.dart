@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 class System {
   static System? _instance;
   List<String>? originDns;
+  String? _managedDnsService;
 
   System._internal();
 
@@ -134,26 +135,19 @@ class System {
     final currentServiceNameLine = currentService.split("\n").firstWhere(
         (line) => RegExp(r'^\(\d+\).*').hasMatch(line),
         orElse: () => "");
-    final currentServiceNameLineSplits =
-        currentServiceNameLine.trim().split(' ');
-    if (currentServiceNameLineSplits.length < 2) {
-      return null;
-    }
-    return currentServiceNameLineSplits[1];
+    final name = currentServiceNameLine.replaceFirst(RegExp(r'^\(\d+\)\s*'), '').trim();
+    return name.isEmpty ? null : name;
   }
 
-  Future<List<String>?> getMacOSOriginDns() async {
+  Future<List<String>?> getMacOSOriginDns(String deviceServiceName) async {
     if (!Platform.isMacOS) {
-      return null;
-    }
-    final deviceServiceName = await getMacOSDefaultServiceName();
-    if (deviceServiceName == null) {
       return null;
     }
     final result = await Process.run(
       'networksetup',
       ['-getdnsservers', deviceServiceName],
     );
+    if (result.exitCode != 0) return null;
     final output = result.stdout.toString().trim();
     if (output.startsWith("There aren't any DNS Servers set on")) {
       originDns = [];
@@ -163,32 +157,30 @@ class System {
     return originDns;
   }
 
-  setMacOSDns(bool restore) async {
-    if (!Platform.isMacOS) {
-      return;
-    }
-    final serviceName = await getMacOSDefaultServiceName();
-    if (serviceName == null) {
-      return;
-    }
+  Future<bool> setMacOSDns(bool restore) async {
+    if (!Platform.isMacOS) return true;
+    if (restore && _managedDnsService == null) return true;
+    if (!restore && _managedDnsService != null) return false;
+    final serviceName = restore
+        ? _managedDnsService
+        : await getMacOSDefaultServiceName();
+    if (serviceName == null) return false;
     List<String>? nextDns;
     if (restore) {
       nextDns = originDns;
     } else {
-      final originDns = await system.getMacOSOriginDns();
+      final originDns = await system.getMacOSOriginDns(serviceName);
       if (originDns == null) {
-        return;
+        return false;
       }
       final needAddDns = "223.5.5.5";
       if (originDns.contains(needAddDns)) {
-        return;
+        return true;
       }
       nextDns = List.from(originDns)..add(needAddDns);
     }
-    if (nextDns == null) {
-      return;
-    }
-    await Process.run(
+    if (nextDns == null) return false;
+    final result = await Process.run(
       'networksetup',
       [
         '-setdnsservers',
@@ -197,6 +189,10 @@ class System {
         if (nextDns.isEmpty) "Empty",
       ],
     );
+    if (result.exitCode != 0) return false;
+    _managedDnsService = restore ? null : serviceName;
+    if (restore) originDns = null;
+    return restore;
   }
 
   back() async {

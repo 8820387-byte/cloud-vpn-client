@@ -7,6 +7,9 @@ import 'package:args/command_runner.dart';
 import 'package:path/path.dart';
 import 'package:crypto/crypto.dart';
 
+import 'tool/client_update_config.dart';
+import 'tool/mac_update_config.dart';
+
 enum Target {
   windows,
   linux,
@@ -463,13 +466,23 @@ class BuildCommand extends Command {
     required String targets,
     String args = '',
     required String env,
+    List<String> updateArgs = const [],
   }) async {
     await Build.getDistributor();
+    final requireReleaseSigning = target == Target.android &&
+        env == 'stable' &&
+        updateArgs.any((arg) => arg.startsWith('--build-dart-define=CLOUD_UPDATE_PUBKEY_HEX='));
     await Build.exec(
       name: name,
-      Build.getExecutable(
-        "flutter_distributor package --skip-clean --platform ${target.name} --targets $targets --flutter-build-args=verbose$args --build-dart-define=APP_ENV=$env",
-      ),
+      environment: requireReleaseSigning
+          ? const {'CLOUD_REQUIRE_RELEASE_SIGNING': 'true'}
+          : null,
+      [
+        ...Build.getExecutable(
+          "flutter_distributor package --skip-clean --platform ${target.name} --targets $targets --flutter-build-args=verbose$args --build-dart-define=APP_ENV=$env",
+        ),
+        ...updateArgs,
+      ],
     );
   }
 
@@ -497,6 +510,20 @@ class BuildCommand extends Command {
       throw "Invalid arch parameter";
     }
 
+    final updateArgs = out == 'app' &&
+            (target == Target.android || target == Target.windows)
+        ? clientUpdateBuildArgs(env, Platform.environment)
+        : const <String>[];
+
+    if (target == Target.macos && Platform.isMacOS) {
+      final settings = macUpdateConfig(arch!.name, env, Platform.environment);
+      await File('macos/Runner/Configs/CloudUpdates.generated.xcconfig')
+          .writeAsString(settings, flush: true);
+      if (settings.contains('CLOUD_UPDATE_FEED =\n')) {
+        print('Mac updates disabled: no signed feed configured for $env');
+      }
+    }
+
     final corePaths = await Build.buildCore(
       target: target,
       arch: arch,
@@ -516,6 +543,7 @@ class BuildCommand extends Command {
         await _buildDistributor(
           target: target,
           targets: "exe,zip",
+          updateArgs: updateArgs,
           args:
               " --description $archName --build-dart-define=CORE_SHA256=$token",
           env: env,
@@ -555,6 +583,7 @@ class BuildCommand extends Command {
         await _buildDistributor(
           target: target,
           targets: "apk",
+          updateArgs: updateArgs,
           args:
               ",split-per-abi --build-target-platform ${defaultTargets.join(",")}",
           env: env,

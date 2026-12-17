@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:fl_clash/clash/clash.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/mac_updates.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/manager/hotkey_manager.dart';
 import 'package:fl_clash/manager/manager.dart';
@@ -16,6 +18,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'controller.dart';
 import 'pages/pages.dart';
 import 'xboard/xboard.dart';
+import 'xboard/features/update_check/services/upgrade_review.dart';
+import 'xboard/features/update_check/services/upgrade_runtime.dart';
+import 'xboard/features/update_check/widgets/upgrade_review_notice.dart';
 
 class Application extends ConsumerStatefulWidget {
   const Application({
@@ -82,16 +87,66 @@ class ApplicationState extends ConsumerState<Application> {
       } finally {
         if (mounted) setState(() {});
       }
+      if (!mounted || !upgradeGate.needsReview) return;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !upgradeGate.needsReview || upgradeGate.checking) return;
+      final verified = await globalState.appController.reviewUpgrade();
+      if (verified && mounted && ref.read(appSettingProvider).autoRun) {
+        await globalState.appController.updateStatus(true);
+      }
     });
   }
 
   /// 检查应用更新
   void _checkForUpdates() {
+    if (Platform.isMacOS) {
+      macUpdates.bind(
+        connected: () =>
+            globalState.startTime != null ||
+            ref.read(runTimeProvider.notifier).isStart ||
+            clashService?.isStarting == true,
+        snapshot: (version, build) async {
+          if (!mounted || upgradeGate.blocked) throw StateError('Review pending');
+          final package = globalState.packageInfo;
+          final currentBuild = int.tryParse(package.buildNumber) ?? 0;
+          if (build <= currentBuild) throw StateError('Invalid target build');
+          final snapshot = await runtimeUpgradeReview(ref).capture(
+            fromVersion: package.version, fromBuild: currentBuild,
+            targetVersion: version, targetBuild: build,
+          );
+          await PostUpgradeVerifier.savePendingSnapshot(snapshot);
+        },
+        save: () async {
+          if (!await preferences.saveConfig(globalState.config)) {
+            throw StateError('Unable to persist settings');
+          }
+        },
+        networkReady: () async {
+          final proxyOff = await macProxyWrites.settled;
+          final dnsRestored = await macDnsWrites.settled;
+          if (!proxyOff && await proxy?.stopProxy() != true) return false;
+          if (!dnsRestored && !await system.setMacOSDns(true)) return false;
+          return true;
+        },
+        shutdown: () async {
+          await clashService!.finishMacSession();
+        },
+      );
+      ref.listenManual<bool>(
+        appSettingProvider.select((state) => state.autoCheckUpdate),
+        (_, enabled) => macUpdates.configure(enabled),
+        fireImmediately: true,
+      );
+      return;
+    }
     // 延迟5秒后检查更新，确保应用完全启动
     Future.delayed(const Duration(seconds: 5), () async {
       try {
-        if (!mounted || !ref.read(appSettingProvider).autoCheckUpdate) return;
-        if (!XBoardConfig.isInitialized || XBoardConfig.updateUrl == null) return;
+        if (!mounted || upgradeGate.blocked ||
+            !ref.read(appSettingProvider).autoCheckUpdate) {
+          return;
+        }
+        if (!UpdateService.hasUpdateSource) return;
         debugPrint('[Application] 开始自动检查更新...');
         final updateNotifier = ref.read(updateCheckProvider.notifier);
         await updateNotifier.checkForUpdates();
@@ -215,7 +270,7 @@ class ApplicationState extends ConsumerState<Application> {
               builder: (_, child) {
                 return AppEnvManager(
                   child: _buildPlatformApp(
-                    _buildApp(child!),
+                    UpgradeReviewNotice(child: _buildApp(child!)),
                   ),
                 );
               },
@@ -251,6 +306,15 @@ class ApplicationState extends ConsumerState<Application> {
 
   @override
   Future<void> dispose() async {
+    if (Platform.isMacOS) {
+      macUpdates.dispose();
+      if (macUpdates.preparing) {
+        _autoUpdateGroupTaskTimer?.cancel();
+        _autoUpdateProfilesTaskTimer?.cancel();
+        super.dispose();
+        return;
+      }
+    }
     try {
       linkManager.destroy();
       _autoUpdateGroupTaskTimer?.cancel();

@@ -1,5 +1,12 @@
 
 allprojects {
+    // The QuickJS 0.3.5 native binaries use 4 KB pages. Use the ABI-compatible
+    // Android runtime rebuilt with large-page alignment on ARM64.
+    configurations.configureEach {
+        resolutionStrategy.force(
+            "com.github.fast-development.android-js-runtimes:fastdev-jsruntimes-quickjs:0.3.6"
+        )
+    }
     repositories {
         maven { url = uri("https://maven.aliyun.com/repository/google") }
         maven { url = uri("https://maven.aliyun.com/repository/central") }

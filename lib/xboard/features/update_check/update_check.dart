@@ -1,4 +1,9 @@
 export 'models/update_check_state.dart';
+export 'models/update_models.dart';
 export 'providers/update_check_provider.dart';
+export 'services/runtime_update_bridge.dart';
+export 'services/update_downloader.dart';
+export 'services/update_installer.dart';
+export 'services/update_security.dart';
 export 'services/update_service.dart';
 export 'widgets/update_dialog.dart';

@@ -301,6 +301,7 @@ const _$ActionMethodEnumMap = {
   ActionMethod.getConfig: 'getConfig',
   ActionMethod.getProxies: 'getProxies',
   ActionMethod.changeProxy: 'changeProxy',
+  ActionMethod.verifyS5Exit: 'verifyS5Exit',
   ActionMethod.getTraffic: 'getTraffic',
   ActionMethod.getTotalTraffic: 'getTotalTraffic',
   ActionMethod.resetTraffic: 'resetTraffic',

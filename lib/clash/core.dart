@@ -114,6 +114,19 @@ class ClashCore {
     return await clashInterface.changeProxy(changeProxyParams);
   }
 
+  /// Test GLOBAL through the stopped core, before enabling TUN or the system
+  /// proxy. A missing action in an older native binary must fail closed.
+  Future<bool> verifyS5Exit({
+    required String groupName,
+    required String expectedIp,
+    required Iterable<String> entries,
+  }) =>
+      clashInterface.verifyS5Exit(
+        groupName: groupName,
+        expectedIp: expectedIp,
+        entries: entries,
+      );
+
   Future<List<Connection>> getConnections() async {
     final res = await clashInterface.getConnections();
     final connectionsData = json.decode(res) as Map;

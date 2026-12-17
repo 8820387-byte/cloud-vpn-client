@@ -10,6 +10,9 @@ class AppDelegate: FlutterAppDelegate {
     }
     
     override func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if CloudUpdater.shared.handlesTermination {
+            return CloudUpdater.shared.prepareTermination(sender)
+        }
         WindowExtPlugin.instance?.handleShouldTerminate()
         return .terminateCancel
     }

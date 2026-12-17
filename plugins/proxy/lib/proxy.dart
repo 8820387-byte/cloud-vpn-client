@@ -224,8 +224,9 @@ class Proxy extends ProxyPlatform {
   Future<bool> _stopProxyWithMacos() async {
     try {
       final devices = await _getNetworkDeviceListWithMacos();
+      var ok = true;
       for (final dev in devices) {
-        await Future.wait([
+        final results = await Future.wait([
           Process.run(
             "/usr/sbin/networksetup",
             ["-setautoproxystate", dev, "off"],
@@ -244,11 +245,12 @@ class Proxy extends ProxyPlatform {
           ),
           Process.run(
             "/usr/sbin/networksetup",
-            ["-setproxybypassdomains", dev, ""],
+            ["-setproxybypassdomains", dev, "Empty"],
           ),
         ]);
+        if (results.any((result) => result.exitCode != 0)) ok = false;
       }
-      return true;
+      return ok;
     } catch (e) {
       return false;
     }
@@ -257,8 +259,8 @@ class Proxy extends ProxyPlatform {
   Future<List<String>> _getNetworkDeviceListWithMacos() async {
     final res = await Process.run(
         "/usr/sbin/networksetup", ["-listallnetworkservices"]);
-    final lines = res.stdout.toString().split("\n");
-    lines.removeWhere((element) => element.contains("*"));
-    return lines;
+    if (res.exitCode != 0) throw StateError('Cannot list network services');
+    return res.stdout.toString().split("\n").map((s) => s.trim())
+        .where((s) => s.isNotEmpty && !s.contains("*")).toList();
   }
 }

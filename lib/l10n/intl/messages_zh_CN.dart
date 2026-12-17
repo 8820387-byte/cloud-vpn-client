@@ -238,7 +238,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "direct": MessageLookupByLibrary.simpleMessage("直连"),
     "disclaimer": MessageLookupByLibrary.simpleMessage("重要提示"),
     "disclaimerDesc": MessageLookupByLibrary.simpleMessage(
-      "本软件目前在公测阶段，如果收到更新提醒，请前往更新。旧版本容易导致服务不稳定或无法使用。",
+      "请及时更新 Cloud.，以保持连接稳定。安装前请保存配置，安装期间代理会暂时断开。",
     ),
     "discoverNewVersion": MessageLookupByLibrary.simpleMessage("发现新版本"),
     "discovery": MessageLookupByLibrary.simpleMessage("发现新版本"),

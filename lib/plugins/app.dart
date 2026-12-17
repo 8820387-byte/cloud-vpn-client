@@ -98,6 +98,33 @@ class App {
       "value": value,
     });
   }
+
+  Future<String?> getSigningCertSha256() async {
+    return await methodChannel.invokeMethod<String>("getSigningCertSha256");
+  }
+
+  Future<Map<String, dynamic>> verifyAndInstallApk({
+    required String apkPath,
+    required bool checkOnly,
+    required int targetBuildNumber,
+    String? expectedCertSha256,
+  }) async {
+    final res = await methodChannel.invokeMapMethod<String, dynamic>(
+      "verifyAndInstallApk",
+      {
+        "apkPath": apkPath,
+          "checkOnly": checkOnly,
+          "targetBuildNumber": targetBuildNumber,
+        if (expectedCertSha256 != null) "expectedCertSha256": expectedCertSha256,
+      },
+    );
+    return res ??
+        const {
+          "accepted": false,
+          "code": "EMPTY_NATIVE_RESPONSE",
+          "message": "原生安装接口未返回结果",
+        };
+  }
 }
 
 final app = Platform.isAndroid ? App() : null;

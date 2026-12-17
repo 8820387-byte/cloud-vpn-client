@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/mac_updates.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/foundation.dart';
@@ -52,10 +54,9 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
         if (prev == next) {
           return;
         }
-        if (next.a == true && next.b == true) {
-          system.setMacOSDns(false);
-        } else {
-          system.setMacOSDns(true);
+        if (Platform.isMacOS && !macUpdates.preparing) {
+          final restore = !(next.a && next.b);
+          macDnsWrites.submit(() => system.setMacOSDns(restore));
         }
       },
     );

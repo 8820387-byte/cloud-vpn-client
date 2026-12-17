@@ -14,7 +14,8 @@ class LanguageSelector extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final appSetting = ref.watch(appSettingProvider);
-    final currentLocale = appSetting.locale;
+    final currentLocale = appSetting.locale ??
+        (Localizations.localeOf(context).languageCode == 'zh' ? 'zh_CN' : 'en');
 
     // 查找当前语言
     final currentLanguage = supportedLanguages.firstWhere(

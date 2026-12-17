@@ -19,6 +19,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'common/common.dart';
+import 'common/mac_updates.dart';
+import 'xboard/features/update_check/services/upgrade_review.dart';
 import 'controller.dart';
 import 'models/models.dart';
 
@@ -94,6 +96,11 @@ class GlobalState {
           themeProps: defaultThemeProps,
         );
     await globalState.migrateOldData(config);
+    await upgradeGate.initialize(
+      packageInfo.version, int.tryParse(packageInfo.buildNumber) ?? 0,
+      config.currentProfile?.selectedMap[activeSelector(config.patchClashConfig.mode)],
+      service: isService,
+    );
     await AppLocalizations.load(
       utils.getLocaleForString(config.appSetting.locale) ??
           WidgetsBinding.instance.platformDispatcher.locale,
@@ -127,6 +134,7 @@ class GlobalState {
   }
 
   handleStart([UpdateTasks? tasks]) async {
+    if (macUpdates.preparing || upgradeGate.blocked) return;
     startTime ??= DateTime.now();
     await clashCore.startListener();
     await service?.startVpn();

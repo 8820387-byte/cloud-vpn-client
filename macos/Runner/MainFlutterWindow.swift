@@ -28,6 +28,7 @@ class MainFlutterWindow: NSWindow {
         }
         
         RegisterGeneratedPlugins(registry: flutterViewController)
+        CloudUpdater.shared.bind(to: flutterViewController.engine.binaryMessenger)
         super.awakeFromNib()
     }
     override public func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {

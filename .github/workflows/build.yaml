@@ -13,6 +13,14 @@ on:
           - android
           - windows
           - macos
+      channel:
+        description: '构建通道（pre 预览 / stable 正式）'
+        required: false
+        default: 'pre'
+        type: choice
+        options:
+          - pre
+          - stable
   push:
     tags:
       - 'v*'
@@ -21,7 +29,7 @@ permissions:
   contents: write
 
 env:
-  IS_STABLE: ${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
+  IS_STABLE: ${{ (startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-')) || (github.event_name == 'workflow_dispatch' && inputs.channel == 'stable') }}
 
 jobs:
   build:
@@ -47,19 +55,31 @@ jobs:
             arch: amd64
 
     steps:
+      - name: Check Selected Platform
+        id: filter
+        run: |
+          SELECTED="${{ inputs.platform || 'all' }}"
+          if [ "$SELECTED" = "all" ] || [ "$SELECTED" = "${{ matrix.platform }}" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping ${{ matrix.platform }} (selected: $SELECTED)"
+          fi
+
       - name: Free Disk Space (Android)
-        if: matrix.platform == 'android'
+        if: steps.filter.outputs.run == 'true' && matrix.platform == 'android'
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/share/swift || true
           df -h
 
       - name: Checkout
+        if: steps.filter.outputs.run == 'true'
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
       - name: Setup Android Signing (Optional)
-        if: matrix.platform == 'android'
+        if: steps.filter.outputs.run == 'true' && matrix.platform == 'android'
         env:
           KEYSTORE: ${{ secrets.KEYSTORE }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -76,19 +96,21 @@ jobs:
           fi
 
       - name: Setup Java 17 (Android)
-        if: matrix.platform == 'android'
+        if: steps.filter.outputs.run == 'true' && matrix.platform == 'android'
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
       - name: Setup Go
+        if: steps.filter.outputs.run == 'true'
         uses: actions/setup-go@v5
         with:
           go-version: '1.23'
           cache: false
 
       - name: Setup Flutter
+        if: steps.filter.outputs.run == 'true'
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.32.8'
@@ -96,20 +118,22 @@ jobs:
           cache: true
 
       - name: Setup Windows Build Tools
-        if: matrix.platform == 'windows'
+        if: steps.filter.outputs.run == 'true' && matrix.platform == 'windows'
         run: |
           if [ ! -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ]; then
             choco install innosetup -y --no-progress
           fi
-          echo "/c/Program Files (x86)/Inno Setup 6" >> $GITHUB_PATH
+          echo "/c/Program Files (x86)/Inno Setup 6" >> "$GITHUB_PATH"
           PUB_CACHE_BIN="$LOCALAPPDATA/Pub/Cache/bin"
-          echo "$PUB_CACHE_BIN" >> $GITHUB_PATH
+          echo "$PUB_CACHE_BIN" >> "$GITHUB_PATH"
           dart pub global activate flutter_distributor
 
       - name: Get Flutter Dependencies
+        if: steps.filter.outputs.run == 'true'
         run: flutter pub get
 
       - name: Generate XBoard SDK Code
+        if: steps.filter.outputs.run == 'true'
         run: |
           cd lib/sdk/flutter_xboard_sdk
           flutter pub get
@@ -117,19 +141,152 @@ jobs:
           cd ../../..
 
       - name: Generate Main Project Code
+        if: steps.filter.outputs.run == 'true'
         run: dart run build_runner build --delete-conflicting-outputs
 
-      - name: Clean SwiftPM Cache (macOS)
-        if: matrix.platform == 'macos'
-        run: |
-          find macos -name "Package.resolved" -delete || true
-          rm -rf macos/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/ || true
-          rm -rf macos/Runner.xcworkspace/xcshareddata/swiftpm/ || true
-
       - name: Build ${{ matrix.platform }}
-        run: dart setup.dart ${{ matrix.platform }} ${{ matrix.arch && format('--arch {0}', matrix.arch) || '' }} ${{ env.IS_STABLE == 'true' && '--env stable' || '' }}
+        if: steps.filter.outputs.run == 'true'
+        env:
+          CLOUD_REQUIRE_RELEASE_SIGNING: ${{ matrix.platform == 'android' && env.IS_STABLE == 'true' && vars.CLOUD_UPDATE_PUBKEY_HEX != '' }}
+          CLOUD_UPDATE_PUBKEY_HEX: ${{ vars.CLOUD_UPDATE_PUBKEY_HEX }}
+          CLOUD_UPDATE_BASE_URL: ${{ vars.CLOUD_UPDATE_BASE_URL }}
+          CLOUD_PRE_UPDATE_PUBKEY_HEX: ${{ vars.CLOUD_PRE_UPDATE_PUBKEY_HEX }}
+          CLOUD_PRE_UPDATE_BASE_URL: ${{ vars.CLOUD_PRE_UPDATE_BASE_URL }}
+          CLOUD_MAC_UPDATE_PUBLIC_KEY: ${{ vars.CLOUD_MAC_UPDATE_PUBLIC_KEY }}
+          CLOUD_MAC_UPDATE_BASE_URL: ${{ vars.CLOUD_MAC_UPDATE_BASE_URL }}
+          CLOUD_MAC_PRE_UPDATE_PUBLIC_KEY: ${{ vars.CLOUD_MAC_PRE_UPDATE_PUBLIC_KEY }}
+          CLOUD_MAC_PRE_UPDATE_BASE_URL: ${{ vars.CLOUD_MAC_PRE_UPDATE_BASE_URL }}
+        run: dart setup.dart ${{ matrix.platform }} ${{ matrix.arch && format('--arch {0}', matrix.arch) || '' }} ${{ env.IS_STABLE == 'true' && '--env stable' || '--env pre' }}
+
+      - name: Sign Windows Artifacts (Authenticode Optional)
+        if: steps.filter.outputs.run == 'true' && matrix.platform == 'windows'
+        shell: pwsh
+        env:
+          WIN_CERT_PFX_BASE64: ${{ secrets.WIN_CERT_PFX_BASE64 }}
+          WIN_CERT_PASSWORD: ${{ secrets.WIN_CERT_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WIN_CERT_PFX_BASE64)) {
+            Write-Host "No WIN_CERT_PFX_BASE64 configured: skipping Windows Authenticode signing."
+            exit 0
+          }
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $signtool) { throw "signtool.exe not found" }
+          $pfxPath = Join-Path $env:RUNNER_TEMP "win_codesign.pfx"
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WIN_CERT_PFX_BASE64))
+          try {
+            Get-ChildItem -Path "./dist" -Recurse -Filter "*.exe" | ForEach-Object {
+              Write-Host "Signing $($_.FullName)"
+              & $signtool sign /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 /f $pfxPath /p $env:WIN_CERT_PASSWORD $_.FullName
+              if ($LASTEXITCODE -ne 0) { throw "signtool failed for $($_.Name)" }
+            }
+            # 同时对便携版 ZIP 内的主程序与内核签名后重打包
+            Get-ChildItem -Path "./dist" -Recurse -Filter "*.zip" | ForEach-Object {
+              $zipFile = $_.FullName
+              $unpackDir = Join-Path $env:RUNNER_TEMP ("win_zip_" + [guid]::NewGuid().ToString("N"))
+              Expand-Archive -Path $zipFile -DestinationPath $unpackDir -Force
+              Get-ChildItem -Path $unpackDir -Recurse -Filter "*.exe" | ForEach-Object {
+                & $signtool sign /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 /f $pfxPath /p $env:WIN_CERT_PASSWORD $_.FullName
+                if ($LASTEXITCODE -ne 0) { throw "signtool failed inside zip for $($_.Name)" }
+              }
+              Remove-Item $zipFile -Force
+              Compress-Archive -Path "$unpackDir\*" -DestinationPath $zipFile -CompressionLevel Optimal
+              Remove-Item $unpackDir -Recurse -Force
+            }
+          } finally {
+            Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Sign and Notarize macOS Artifacts (Developer ID or Ad-hoc)
+        if: steps.filter.outputs.run == 'true' && matrix.platform == 'macos'
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          APP_PATH="build/macos/Build/Products/Release/Cloud.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Cloud.app not found at $APP_PATH"
+            exit 1
+          fi
+
+          DIST_DIR="$(find ./dist -type f -name '*.dmg' -exec dirname {} \; | head -n 1)"
+          DMG_PATH="$(find ./dist -type f -name '*.dmg' | head -n 1)"
+          if [ -z "$DIST_DIR" ] || [ -z "$DMG_PATH" ]; then
+            echo "No DMG found under ./dist"
+            exit 1
+          fi
+          DMG_BASE="$(basename "$DMG_PATH" .dmg)"
+          ZIP_OUT="$DIST_DIR/${DMG_BASE}.zip"
+
+          if [ -n "$MACOS_CERT_P12_BASE64" ] && [ -n "$MACOS_SIGN_IDENTITY" ]; then
+            echo "=== Developer ID signing enabled ==="
+            KEYCHAIN_PATH="$RUNNER_TEMP/cloud-signing.keychain-db"
+            KEYCHAIN_PASS="$(uuidgen)"
+            P12_PATH="$RUNNER_TEMP/developer_id.p12"
+            echo "$MACOS_CERT_P12_BASE64" | base64 --decode > "$P12_PATH"
+
+            security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security import "$P12_PATH" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            security list-keychain -d user -s "$KEYCHAIN_PATH"
+            security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+
+            # 先签内嵌框架与辅助二进制，再签主 App（Hardened Runtime + Timestamp）
+            find "$APP_PATH/Contents/Frameworks" -type f \( -name "*.dylib" -o -perm -111 \) 2>/dev/null | while read -r bin; do
+              codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$bin"
+            done
+            find "$APP_PATH/Contents/Frameworks" -maxdepth 2 \( -name "*.framework" -o -name "*.xpc" -o -name "*.app" \) 2>/dev/null | while read -r item; do
+              codesign --force --deep --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$item"
+            done
+            if [ -d "$APP_PATH/Contents/MacOS" ]; then
+              find "$APP_PATH/Contents/MacOS" -type f -perm -111 ! -name "Cloud" | while read -r helper; do
+                codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$helper"
+              done
+            fi
+            codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$APP_PATH"
+            codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+
+            # 用已签名 App 重建 DMG 并生成 Sparkle 更新 ZIP
+            rm -f "$DMG_PATH"
+            STAGE_DIR="$RUNNER_TEMP/dmg_stage"
+            rm -rf "$STAGE_DIR" && mkdir -p "$STAGE_DIR"
+            cp -R "$APP_PATH" "$STAGE_DIR/"
+            ln -s /Applications "$STAGE_DIR/Applications"
+            hdiutil create -volname "Cloud" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_PATH"
+            codesign --force --timestamp --sign "$MACOS_SIGN_IDENTITY" "$DMG_PATH"
+
+            ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP_OUT"
+
+            if [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+              echo "=== Submitting DMG and Sparkle ZIP for Apple Notarization ==="
+              xcrun notarytool submit "$DMG_PATH" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+              xcrun stapler staple "$DMG_PATH"
+              xcrun notarytool submit "$ZIP_OUT" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+            else
+              echo "Apple notarization credentials not set: DMG signed with Developer ID only."
+            fi
+
+            rm -f "$P12_PATH"
+            security delete-keychain "$KEYCHAIN_PATH" || true
+          else
+            echo "=== No Developer ID configured: applying ad-hoc codesign for Apple Silicon compatibility ==="
+            codesign --force --deep --sign - "$APP_PATH"
+            codesign --verify --deep --verbose=2 "$APP_PATH"
+            rm -f "$DMG_PATH"
+            STAGE_DIR="$RUNNER_TEMP/dmg_stage"
+            rm -rf "$STAGE_DIR" && mkdir -p "$STAGE_DIR"
+            cp -R "$APP_PATH" "$STAGE_DIR/"
+            ln -s /Applications "$STAGE_DIR/Applications"
+            hdiutil create -volname "Cloud" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_PATH"
+            ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP_OUT"
+          fi
 
       - name: Upload Artifact
+        if: steps.filter.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: cloud-vpn-${{ matrix.platform }}${{ matrix.arch && format('-{0}', matrix.arch) || '' }}

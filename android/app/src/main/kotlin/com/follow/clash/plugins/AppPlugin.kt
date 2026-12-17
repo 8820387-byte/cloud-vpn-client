@@ -8,7 +8,9 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.ComponentInfo
 import android.content.pm.PackageManager
 import android.net.VpnService
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -21,6 +23,7 @@ import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
 import com.follow.clash.FlClashApplication
 import com.follow.clash.GlobalState
 import com.follow.clash.R
+import com.follow.clash.RunState
 import com.follow.clash.extensions.awaitResult
 import com.follow.clash.extensions.getActionIntent
 import com.follow.clash.extensions.getBase64
@@ -40,6 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.lang.ref.WeakReference
+import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware {
@@ -216,9 +220,194 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                 result.success(true)
             }
 
+            "getSigningCertSha256" -> {
+                result.success(getInstalledSigningCertSha256())
+            }
+
+            "verifyAndInstallApk" -> {
+                val apkPath = call.argument<String>("apkPath") ?: ""
+                val expectedCertSha256 = call.argument<String>("expectedCertSha256")
+                val checkOnly = call.argument<Boolean>("checkOnly") ?: true
+                val targetBuild = call.argument<Number>("targetBuildNumber")?.toLong() ?: 0L
+                scope.launch(Dispatchers.Main) {
+                    try {
+                        result.success(verifyAndInstallApk(apkPath, expectedCertSha256, checkOnly, targetBuild))
+                    } catch (_: Exception) {
+                        result.error("APK_CHECK_FAILED", "无法校验安装包", null)
+                    }
+                }
+            }
+
             else -> {
                 result.notImplemented()
             }
+        }
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractPrimaryCertSha256(pkgInfo: android.content.pm.PackageInfo?): String? {
+        if (pkgInfo == null) return null
+        val signers = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pkgInfo.signingInfo?.apkContentsSigners
+        } else {
+            pkgInfo.signatures
+        }
+        val first = signers?.singleOrNull() ?: return null
+        return sha256Hex(first.toByteArray()).lowercase()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getInstalledSigningCertSha256(): String? {
+        val context = FlClashApplication.getAppContext()
+        val pm = context.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+        val pkgInfo = pm.getPackageInfo(context.packageName, flags)
+        return extractPrimaryCertSha256(pkgInfo)
+    }
+
+    @Suppress("DEPRECATION")
+    private suspend fun verifyAndInstallApk(
+        apkPath: String, expectedCertSha256: String?, checkOnly: Boolean, targetBuild: Long
+    ): Map<String, Any> {
+        val context = FlClashApplication.getAppContext()
+        val pm = context.packageManager
+        val apkFile = File(apkPath).canonicalFile
+        val updatesDir = File(context.filesDir, "updates").canonicalFile
+        if (!apkFile.isFile || !apkFile.startsWith(updatesDir) || !apkFile.extension.equals("apk", true)) {
+            return mapOf(
+                "accepted" to false,
+                "code" to "APK_MISSING",
+                "message" to "安装包文件不存在"
+            )
+        }
+
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+
+        val archiveInfo = withContext(Dispatchers.IO) {
+            pm.getPackageArchiveInfo(apkFile.absolutePath, flags)
+        }
+            ?: return mapOf(
+                "accepted" to false,
+                "code" to "APK_PARSE_FAILED",
+                "message" to "无法解析 APK 包信息，已拒绝安装"
+            )
+
+        if (archiveInfo.packageName != context.packageName) {
+            return mapOf(
+                "accepted" to false,
+                "code" to "PACKAGE_NAME_MISMATCH",
+                "message" to "安装包包名（${archiveInfo.packageName}）与当前应用不一致，已拒绝安装"
+            )
+        }
+
+        val installedInfo = pm.getPackageInfo(context.packageName, flags)
+        val installedCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            installedInfo.longVersionCode
+        } else {
+            installedInfo.versionCode.toLong()
+        }
+        val archiveCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            archiveInfo.longVersionCode
+        } else {
+            archiveInfo.versionCode.toLong()
+        }
+        if (archiveCode <= installedCode) {
+            return mapOf(
+                "accepted" to false,
+                "code" to "DOWNGRADE_REJECTED",
+                "message" to "安装包版本号（$archiveCode）不高于当前版本（$installedCode），已拒绝降级安装"
+            )
+        }
+
+        if (archiveCode != targetBuild) {
+            return mapOf(
+                "accepted" to false,
+                "code" to "APK_BUILD_MISMATCH",
+                "message" to "安装包版本号与更新清单不一致，已拒绝安装"
+            )
+        }
+        val installedCert = extractPrimaryCertSha256(installedInfo)
+        val archiveCert = extractPrimaryCertSha256(archiveInfo)
+        if (installedCert == null || archiveCert == null || installedCert != archiveCert) {
+            return mapOf(
+                "accepted" to false,
+                "code" to "SIGNING_CERT_MISMATCH",
+                "message" to "安装包签名证书与当前应用不一致，已拒绝安装"
+            )
+        }
+
+        if (!expectedCertSha256.isNullOrBlank() &&
+            archiveCert != expectedCertSha256.trim().lowercase()
+        ) {
+            return mapOf(
+                "accepted" to false,
+                "code" to "MANIFEST_CERT_MISMATCH",
+                "message" to "安装包签名证书与安全清单声明不一致，已拒绝安装"
+            )
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !pm.canRequestPackageInstalls()) {
+            if (checkOnly) {
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
+            return mapOf(
+                "accepted" to false,
+                "code" to "INSTALL_PERMISSION_REQUIRED",
+                "message" to "请在系统设置中允许安装此来源的应用，返回后重试安装"
+            )
+        }
+        if (checkOnly) {
+            return mapOf("accepted" to true, "code" to "APK_VERIFIED", "message" to "安装包校验通过")
+        }
+        if (GlobalState.runState.value != RunState.STOP) {
+            return mapOf(
+                "accepted" to false,
+                "code" to "VPN_ACTIVE",
+                "message" to "VPN 尚未安全断开，请断开后重试"
+            )
+        }
+        return try {
+            val contentUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileProvider",
+                apkFile
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val starter = activityRef?.get() ?: context
+            starter.startActivity(intent)
+            mapOf(
+                "accepted" to true,
+                "code" to "INSTALL_INTENT_LAUNCHED",
+                "message" to "已通过签名与版本校验，正在调起系统安装确认"
+            )
+        } catch (e: Exception) {
+            mapOf(
+                "accepted" to false,
+                "code" to "INSTALL_INTENT_FAILED",
+                "message" to "无法调起系统安装器：${e.message}"
+            )
         }
     }
 

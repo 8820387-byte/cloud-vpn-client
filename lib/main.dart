@@ -10,8 +10,8 @@ import 'package:fl_clash/plugins/tile.dart';
 import 'package:fl_clash/plugins/vpn.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/xboard/config/xboard_config.dart';
-import 'package:fl_clash/xboard/config/utils/config_file_loader.dart'; // 配置文件加载器
 import 'package:fl_clash/xboard/infrastructure/network/domain_racing_service.dart'; // 域名竞速服务
+import 'package:fl_clash/xboard/features/update_check/services/upgrade_review.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -40,12 +40,12 @@ Future<void> main() async {
     if (remoteTaskManager != null) {
       remoteTaskManager!.initialize(); // 初始化管理器
       remoteTaskManager!.start(); // 启动 WebSocket 连接
-      print('RemoteTaskManager 从配置初始化成功');
+      debugPrint('RemoteTaskManager 从配置初始化成功');
     } else {
-      print('警告: RemoteTaskManager 初始化失败 - 配置中未找到 WebSocket URL，应用将继续启动但远程任务功能不可用');
+      debugPrint('警告: RemoteTaskManager 初始化失败 - 配置中未找到 WebSocket URL，应用将继续启动但远程任务功能不可用');
     }
   } catch (e) {
-    print('警告: RemoteTaskManager 初始化异常: $e，应用将继续启动但远程任务功能不可用');
+    debugPrint('远程任务初始化失败，继续启动应用 (${e.runtimeType})');
     remoteTaskManager = null;
   }
 
@@ -78,14 +78,14 @@ Future<void> _loadSecurityConfig() async {
           ? certPath 
           : 'packages/$certPath';
       DomainRacingService.setCertificatePath(fullCertPath);
-      print('[Main] 证书路径配置: $fullCertPath');
+      debugPrint('[Main] 证书路径配置: 已加载');
     }
     
     // 其他安全配置可以在这里加载
     // 如 UA、解密密钥等
     
   } catch (e) {
-    print('[Main] 加载安全配置失败（使用默认值）: $e');
+    debugPrint('[Main] 加载安全配置失败（使用默认值）: ${e.runtimeType}');
   }
 }
 
@@ -95,26 +95,26 @@ Future<void> _initializeXBoardServices() async {
   String panelUrl = fallbackPanelUrl;
 
   try {
-    print('[Main] 开始初始化XBoard配置模块...');
+    debugPrint('[Main] 开始初始化XBoard配置模块...');
 
     // 1. 从配置文件加载配置（开源友好：用户只需修改 xboard.config.yaml）
     final configSettings = await ConfigFileLoader.loadFromFile();
-    print('[Main] 配置文件加载成功，Provider: ${configSettings.currentProvider}');
+    debugPrint('[Main] 配置文件加载成功，Provider: ${configSettings.currentProvider}');
 
     // 2. 加载安全配置（UA、证书、解密密钥等）
     await _loadSecurityConfig();
-    print('[Main] 安全配置加载成功');
+    debugPrint('[Main] 安全配置加载成功');
 
     // 3. 初始化V2配置模块（远程拉取失败时不阻塞启动）
     await XBoardConfig.initialize(settings: configSettings);
-    print('[Main] XBoard配置模块初始化成功');
+    debugPrint('[Main] XBoard配置模块初始化成功');
 
     final remotePanelUrl = XBoardConfig.provider.getPanelUrl();
     if (remotePanelUrl != null && remotePanelUrl.isNotEmpty) {
       panelUrl = remotePanelUrl;
     }
   } catch (e) {
-    print('[Main] 远程配置初始化异常，将使用内置主面板兜底 ($fallbackPanelUrl): $e');
+    debugPrint('[Main] 远程配置初始化异常，将使用内置主面板兜底: ${e.runtimeType}');
   }
 
   try {
@@ -124,9 +124,9 @@ Future<void> _initializeXBoardServices() async {
       baseUrl: panelUrl,
       strategy: 'first',
     );
-    print('[Main] XBoard SDK初始化成功，面板地址: $panelUrl');
+    debugPrint('[Main] XBoard SDK 初始化成功');
   } catch (e) {
-    print('[Main] XBoard SDK初始化异常（继续启动界面避免白屏）: $e');
+    debugPrint('[Main] XBoard SDK初始化异常（继续启动界面避免白屏）: ${e.runtimeType}');
   }
 }
 
@@ -140,7 +140,7 @@ class AppLifecycleObserver extends WidgetsBindingObserver {
     if (state == AppLifecycleState.detached) {
       remoteTaskManager?.dispose();
       XBoardSDK.dispose(); // 释放SDK资源
-      print('应用生命周期状态改变: $state, 所有服务资源已释放。');
+      debugPrint('应用生命周期状态改变: $state, 所有服务资源已释放。');
     }
   }
 }
@@ -152,6 +152,14 @@ Future<void> _service(List<String> flags) async {
   final quickStart = flags.contains("quick");
   final clashLibHandler = ClashLibHandler();
   await globalState.init();
+  if (quickStart && upgradeGate.blocked) {
+    try {
+      await app?.tip('请先打开 Cloud. 完成升级复核。');
+    } finally {
+      await vpn?.stop();
+      exit(0);
+    }
+  }
 
   tile?.addListener(
     _TileListenerWithService(
@@ -175,7 +183,7 @@ Future<void> _service(List<String> flags) async {
   vpn?.addListener(
     _VpnListenerWithService(
       onDnsChanged: (String dns) {
-        print("handle dns $dns");
+        debugPrint('DNS settings changed');
         clashLibHandler.updateDns(dns);
       },
     ),
@@ -207,8 +215,8 @@ Future<void> _service(List<String> flags) async {
         params,
         globalState.getCoreState(),
       );
-      debugPrint(res);
       if (res.isNotEmpty) {
+          debugPrint('Quick start failed');
         await vpn?.stop();
         exit(0);
       }

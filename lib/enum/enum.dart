@@ -260,6 +260,7 @@ enum ActionMethod {
   getConfig,
   getProxies,
   changeProxy,
+  verifyS5Exit,
   getTraffic,
   getTotalTraffic,
   resetTraffic,

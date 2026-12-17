@@ -58,7 +58,9 @@ class S5Order {
         owned ? s['username']?.toString() : null,
         owned ? s['password']?.toString() : null,
         id is int && id > 0 ? id : null,
-        snapshot == null ? null : S5Guard.parse(snapshot, exitIp));
+        snapshot == null || (meta is Map && meta['shared'] == true)
+            ? null
+            : S5Guard.parse(snapshot, exitIp));
   }
 
   bool get expired => expires != null && !expires!.isAfter(DateTime.now());

@@ -92,6 +92,12 @@ abstract class ClashHandlerInterface with ClashInterface {
   handleResult(ActionResult result) async {
     final completer = callbackCompleterMap[result.id];
     try {
+      if (result.id?.startsWith('${ActionMethod.verifyS5Exit.name}#') == true) {
+        completer?.complete(result.method == ActionMethod.verifyS5Exit &&
+            result.code == ResultType.success &&
+            result.data == true);
+        return;
+      }
       switch (result.method) {
         case ActionMethod.message:
           clashMessage.controller.add(result.data);
@@ -252,6 +258,27 @@ abstract class ClashHandlerInterface with ClashInterface {
       method: ActionMethod.getProxies,
       timeout: Duration(seconds: 5),
     );
+  }
+
+  Future<bool> verifyS5Exit({
+    required String groupName,
+    required String expectedIp,
+    required Iterable<String> entries,
+  }) async {
+    try {
+      return await invoke<bool>(
+        method: ActionMethod.verifyS5Exit,
+        data: json.encode({
+          'group': groupName,
+          'expected_ip': expectedIp,
+          'entries': entries.toList(growable: false),
+        }),
+        timeout: const Duration(seconds: 13),
+        onTimeout: () => false,
+      );
+    } catch (_) {
+      return false;
+    }
   }
 
   @override

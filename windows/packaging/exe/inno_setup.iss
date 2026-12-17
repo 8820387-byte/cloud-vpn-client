@@ -18,26 +18,10 @@ PrivilegesRequired={{PRIVILEGES_REQUIRED}}
 ArchitecturesAllowed={{ARCH}}
 ArchitecturesInstallIn64BitMode={{ARCH}}
 
-[Code]
-procedure KillProcesses;
-var
-  Processes: TArrayOfString;
-  i: Integer;
-  ResultCode: Integer;
-begin
-  Processes := ['Flclash.exe', 'FlClashCore.exe', 'FlClashHelperService.exe'];
-
-  for i := 0 to GetArrayLength(Processes)-1 do
-  begin
-    Exec('taskkill', '/f /im ' + Processes[i], '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  end;
-end;
-
-function InitializeSetup(): Boolean;
-begin
-  KillProcesses;
-  Result := True;
-end;
+; Restart Manager limits its prompt to processes holding the files in this install.
+; Never force-kill a different running copy of Cloud or a shared helper service.
+CloseApplications=yes
+RestartApplications=no
 
 [Languages]
 {% for locale in LOCALES %}

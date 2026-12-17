@@ -4,7 +4,11 @@
 PRODUCT_NAME = Cloud
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = me.ihezu.cloud
+// Keep the identity of the shipping Cloud 2.6.1 Mac app.
+PRODUCT_BUNDLE_IDENTIFIER = com.follow.clash
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 iHezu Cloud. All rights reserved.
+
+// Generated per core architecture by the Mac build. Contains only public data.
+#include? "CloudUpdates.generated.xcconfig"

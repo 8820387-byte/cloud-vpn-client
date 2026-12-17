@@ -164,7 +164,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             ),
           ],
         ),
-        extendBodyBehindAppBar: true,
+        extendBodyBehindAppBar: false,
         body: Container(
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -178,7 +178,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           ),
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 32.0, vertical: 24.0),
+              padding: const EdgeInsets.symmetric(horizontal: 28.0, vertical: 12.0),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 400),
                 child: Form(
@@ -190,19 +190,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       Center(
                         child: Column(
                           children: [
-                            Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: colorScheme.primary.withValues(alpha: 0.1),
-                              ),
-                              child: Icon(
-                                Icons.vpn_key_outlined,
-                                size: 48,
-                                color: colorScheme.primary,
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: Image.asset(
+                                'assets/images/icon.png',
+                                width: 64,
+                                height: 64,
+                                excludeFromSemantics: true,
                               ),
                             ),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 12),
                             Text(
                               _appTitle,
                               style: textTheme.displaySmall?.copyWith(
@@ -210,7 +207,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 4),
                             Text(
                               _appWebsite,
                               style: textTheme.titleMedium?.copyWith(
@@ -220,7 +217,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 48),
+                      const SizedBox(height: 26),
                       XBInputField(
                         controller: _emailController,
                         labelText: appLocalizations.xboardEmail,
@@ -237,7 +234,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           return null;
                         },
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 14),
                       XBInputField(
                         controller: _passwordController,
                         labelText: appLocalizations.xboardPassword,
@@ -263,7 +260,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           return null;
                         },
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 14),
                       Row(
                         children: [
                           SizedBox(
@@ -292,7 +289,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 32),
+                      const SizedBox(height: 18),
                       SizedBox(
                         height: 52,
                         child: ElevatedButton(
@@ -345,7 +342,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 14),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [

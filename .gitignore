@@ -61,3 +61,8 @@ app.*.map.json
 # 只忽略根目录的配置文件，assets/config/ 下的要提交
 /xboard.config.yaml
 /xboard.config.yml
+
+# Local handoff notes (private)
+ANTIGRAVITY_HANDOFF.md
+CODEX_HANDOFF.md
+

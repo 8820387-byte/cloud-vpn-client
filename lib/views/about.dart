@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/mac_updates.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/widgets/list.dart';
@@ -25,20 +27,26 @@ class Contributor {
 class AboutView extends ConsumerWidget {
   const AboutView({super.key});
 
-  _checkUpdate(BuildContext context, WidgetRef ref) async {
+  static Future<void> checkUpdate(BuildContext context, WidgetRef ref) async {
+    if (Platform.isMacOS) {
+      await macUpdates.check();
+      return;
+    }
     final commonScaffoldState = context.commonScaffoldState;
-    if (commonScaffoldState?.mounted != true) return;
-    
+
     try {
       // 显示加载状态并执行更新检查
-      await commonScaffoldState?.loadingRun<void>(
-        () async {
-          final updateNotifier = ref.read(updateCheckProvider.notifier);
-          await updateNotifier.checkForUpdates();
-        },
-        title: appLocalizations.checkUpdate,
-      );
-      
+      final notifier = ref.read(updateCheckProvider.notifier);
+      if (commonScaffoldState?.mounted == true) {
+        await commonScaffoldState!.loadingRun<void>(
+          () async => notifier.checkForUpdates(),
+          title: appLocalizations.checkUpdate,
+        );
+      } else {
+        await notifier.checkForUpdates();
+      }
+      if (!context.mounted) return;
+
       // 检查更新结果
       final updateState = ref.read(updateCheckProvider);
       if (updateState.hasUpdate) {
@@ -52,19 +60,30 @@ class AboutView extends ConsumerWidget {
       } else if (updateState.error != null) {
         // 检查失败，显示错误信息
         if (context.mounted) {
-          String errorMessage = '检查更新失败';
-          if (updateState.error!.contains('530')) {
+          String errorMessage = '检查更新失败，请稍后重试';
+          final err = updateState.error!;
+          if (err.contains('INVALID_SIGNATURE') ||
+              err.contains('MISSING_PUBLIC_KEY')) {
+            errorMessage = '更新清单签名校验失败，已拒绝不安全更新';
+          } else if (err.contains('CHANNEL_MISMATCH')) {
+            errorMessage = '检测到跨通道测试包，已按通道隔离策略拒绝';
+          } else if (err.contains('NO_UPDATE_SOURCE')) {
+            errorMessage = '暂未配置可用更新源，请稍后再试';
+          } else if (err.contains('HTTP_404')) {
+            errorMessage = '更新接口未找到（404），当前版本可继续使用';
+          } else if (err.contains('530')) {
             errorMessage = '更新服务暂时不可用，请稍后重试';
-          } else if (updateState.error!.contains('SSL') || 
-                     updateState.error!.contains('HandshakeException') ||
-                     updateState.error!.contains('TLSV1_ALERT_INTERNAL_ERROR')) {
+          } else if (err.contains('SSL') ||
+              err.contains('HandshakeException') ||
+              err.contains('TLSV1_ALERT_INTERNAL_ERROR')) {
             errorMessage = 'SSL连接失败，请检查网络或稍后重试';
-          } else if (updateState.error!.contains('timeout')) {
+          } else if (err.contains('timeout') || err.contains('Timeout')) {
             errorMessage = '网络连接超时，请检查网络连接';
-          } else if (updateState.error!.contains('connection')) {
-            errorMessage = '无法连接到更新服务器';
+          } else if (err.contains('connection') ||
+              err.contains('SocketException')) {
+            errorMessage = '无法连接到更新服务器，请检查网络';
           }
-          
+
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(errorMessage),
@@ -72,7 +91,7 @@ class AboutView extends ConsumerWidget {
               action: SnackBarAction(
                 label: '重试',
                 textColor: Colors.white,
-                onPressed: () => _checkUpdate(context, ref),
+                onPressed: () => checkUpdate(context, ref),
               ),
             ),
           );
@@ -92,7 +111,7 @@ class AboutView extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('检查更新失败: $e'),
+            content: const Text('检查更新失败，请稍后重试'),
             backgroundColor: Colors.red,
           ),
         );
@@ -108,7 +127,7 @@ class AboutView extends ConsumerWidget {
         ListItem(
           title: Text(appLocalizations.checkUpdate),
           onTap: () {
-            _checkUpdate(context, ref);
+            checkUpdate(context, ref);
           },
         ),
         ListItem(

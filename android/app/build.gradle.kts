@@ -65,6 +65,15 @@ android {
             isMinifyEnabled = true
             isDebuggable = false
 
+            val requireReleaseSigning =
+                project.findProperty("requireReleaseSigning")?.toString() == "true" ||
+                    System.getenv("CLOUD_REQUIRE_RELEASE_SIGNING") == "true"
+            if (requireReleaseSigning && !isRelease) {
+                throw GradleException(
+                    "正式发布构建缺少 Android 签名材料（keystore.jks 与密码），已拒绝回退 debug 签名"
+                )
+            }
+
             signingConfig = if (isRelease) {
                 signingConfigs.getByName("release")
             } else {

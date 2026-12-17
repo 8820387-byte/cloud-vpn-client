@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:fl_clash/common/utils.dart';
+import 'package:fl_clash/common/mac_updates.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/state.dart';
@@ -147,6 +148,12 @@ class Tray {
     );
     menuItems.add(autoStartMenuItem);
     menuItems.add(copyEnvVarMenuItem);
+    if (Platform.isMacOS) {
+      menuItems.add(MenuItem(
+        label: appLocalizations.checkUpdate,
+        onClick: (_) => macUpdates.check(),
+      ));
+    }
     menuItems.add(MenuItem.separator());
     final exitMenuItem = MenuItem(
       label: appLocalizations.exit,

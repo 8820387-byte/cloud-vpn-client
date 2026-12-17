@@ -109,7 +109,7 @@ class ClashService extends ClashHandlerInterface {
   }
 
   @override
-  destroy() async {
+  Future<bool> destroy() async {
     final server = await serverCompleter.future;
     await server.close();
     await _deleteSocketFile();
@@ -136,6 +136,27 @@ class ClashService extends ClashHandlerInterface {
       final lastSocket = await socketCompleter.future;
       await lastSocket.close();
       socketCompleter = Completer();
+    }
+  }
+
+  /// Keep the process handle until exit is confirmed. If the wait times out,
+  /// no delayed continuation can later shut down a replacement core.
+  Future<void> finishMacSession() async {
+    if (!Platform.isMacOS || isStarting) throw StateError('Core busy');
+    final active = process;
+    if (active != null) {
+      active.kill();
+      await active.exitCode.timeout(const Duration(seconds: 10));
+      if (!identical(process, active)) throw StateError('Core changed');
+      process = null;
+    }
+    // Once the process has exited, socket disposal is best effort. The next
+    // launch removes the old socket path before binding a new listener.
+    try {
+      await _destroySocket().timeout(const Duration(seconds: 2));
+      await destroy().timeout(const Duration(seconds: 2));
+    } catch (_) {
+      commonPrint.log('Mac core stopped, socket cleanup deferred');
     }
   }
 
