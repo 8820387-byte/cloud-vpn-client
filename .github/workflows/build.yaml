@@ -285,12 +285,132 @@ jobs:
             ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP_OUT"
           fi
 
+      - name: Generate Sparkle Update Package and Appcast (macOS)
+        if: steps.filter.outputs.run == 'true' && matrix.platform == 'macos'
+        env:
+          MACOS_SPARKLE_PRIVATE_KEY: ${{ secrets.MACOS_SPARKLE_PRIVATE_KEY }}
+          CLOUD_MAC_UPDATE_PUBLIC_KEY: ${{ vars.CLOUD_MAC_UPDATE_PUBLIC_KEY }}
+          CLOUD_MAC_UPDATE_BASE_URL: ${{ vars.CLOUD_MAC_UPDATE_BASE_URL }}
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          if [ "${IS_STABLE}" != "true" ] || [ -z "${MACOS_SPARKLE_PRIVATE_KEY}" ] || [ -z "${CLOUD_MAC_UPDATE_PUBLIC_KEY}" ] || [ -z "${CLOUD_MAC_UPDATE_BASE_URL}" ]; then
+            echo "Skipping Sparkle appcast generation (not stable or Sparkle key/vars not configured)."
+            exit 0
+          fi
+
+          APP_PATH="build/macos/Build/Products/Release/Cloud.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Cloud.app not found at $APP_PATH"
+            exit 1
+          fi
+
+          # 1. 核对 Cloud.app 元数据、Sparkle 公钥/更新地址及 FlClashCore 薄架构二进制
+          BUILD_NUMBER="$(python3 - "$APP_PATH" "$TARGET_ARCH" "$CLOUD_MAC_UPDATE_PUBLIC_KEY" "$CLOUD_MAC_UPDATE_BASE_URL" <<'PY'
+          import plistlib, subprocess, sys
+          from pathlib import Path
+          app = Path(sys.argv[1])
+          arch = sys.argv[2]
+          want_key = sys.argv[3].strip()
+          want_base = sys.argv[4].strip().rstrip('/')
+          info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
+          assert info.get('CFBundleIdentifier') == 'com.follow.clash', f"Bad bundle id: {info.get('CFBundleIdentifier')}"
+          assert info.get('SURequireSignedFeed') is True, 'SURequireSignedFeed must be true'
+          assert info.get('SUVerifyUpdateBeforeExtraction') is True, 'SUVerifyUpdateBeforeExtraction must be true'
+          assert info.get('SUPublicEDKey') == want_key, f"SUPublicEDKey mismatch: {info.get('SUPublicEDKey')}"
+          want_feed = f"{want_base}/{arch}/appcast.xml"
+          assert info.get('SUFeedURL') == want_feed, f"SUFeedURL mismatch: {info.get('SUFeedURL')}"
+          core = app / 'Contents/MacOS/FlClashCore'
+          assert core.is_file(), 'Missing FlClashCore'
+          hdr = core.read_bytes()[:8]
+          assert hdr[:4] == bytes.fromhex('cffaedfe'), f"FlClashCore is not thin Mach-O 64-bit: {hdr[:4].hex()}"
+          want_cpu = 'arm64' if arch == 'arm64' else 'x86_64'
+          got_cpu = subprocess.check_output(['/usr/bin/lipo', '-archs', str(core)], text=True).strip().split()
+          assert got_cpu == [want_cpu], f"FlClashCore arch mismatch: {got_cpu} vs {want_cpu}"
+          build = str(info.get('CFBundleVersion', ''))
+          assert build.isdigit() and len(build) == 10, f"Bad CFBundleVersion: {build}"
+          print(build)
+          PY
+          )"
+          echo "Verified Cloud.app metadata: arch=${TARGET_ARCH}, build=${BUILD_NUMBER}"
+
+          # 2. 下载 Sparkle 2.11.0 官方命令行工具
+          SPARKLE_DIR="$RUNNER_TEMP/sparkle-2.11.0"
+          rm -rf "$SPARKLE_DIR" && mkdir -p "$SPARKLE_DIR"
+          curl -fsSL "https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-2.11.0.tar.xz" -o "$RUNNER_TEMP/Sparkle-2.11.0.tar.xz"
+          tar -xf "$RUNNER_TEMP/Sparkle-2.11.0.tar.xz" -C "$SPARKLE_DIR"
+          SPARKLE_BIN="$SPARKLE_DIR/bin"
+          chmod +x "$SPARKLE_BIN/generate_appcast" "$SPARKLE_BIN/sign_update" "$SPARKLE_BIN/generate_keys"
+
+          # 3. 以 0600 临时文件加载 Sparkle 私钥（退出时自动清理，不打印）
+          umask 077
+          KEY_FILE="$RUNNER_TEMP/sparkle_ed.key"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s' "$MACOS_SPARKLE_PRIVATE_KEY" > "$KEY_FILE"
+
+          # 4. 使用 ditto 打包官网规范 ZIP 并签发带签名的 appcast.xml
+          SPARKLE_STAGE="$RUNNER_TEMP/sparkle_stage"
+          rm -rf "$SPARKLE_STAGE" && mkdir -p "$SPARKLE_STAGE"
+          ARCHIVE_NAME="Cloud-${BUILD_NUMBER}-${TARGET_ARCH}.zip"
+          ARCHIVE_PATH="$SPARKLE_STAGE/$ARCHIVE_NAME"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ARCHIVE_PATH"
+
+          PREFIX="${CLOUD_MAC_UPDATE_BASE_URL%/}/${TARGET_ARCH}/"
+          "$SPARKLE_BIN/generate_appcast" \
+            --ed-key-file "$KEY_FILE" \
+            --download-url-prefix "$PREFIX" \
+            --maximum-deltas 0 \
+            "$SPARKLE_STAGE"
+
+          # 5. 使用 Sparkle 官方 sign_update 校验 appcast.xml 签名与 ZIP edSignature
+          "$SPARKLE_BIN/sign_update" --ed-key-file "$KEY_FILE" --verify "$SPARKLE_STAGE/appcast.xml"
+          python3 - "$SPARKLE_STAGE/appcast.xml" "$ARCHIVE_PATH" "$PREFIX" "$BUILD_NUMBER" "$SPARKLE_BIN/sign_update" "$KEY_FILE" <<'PY'
+          import base64, subprocess, sys
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          SP = '{http://www.andymatuschak.org/xml-namespaces/sparkle}'
+          feed = Path(sys.argv[1])
+          archive = Path(sys.argv[2])
+          prefix = sys.argv[3]
+          build = sys.argv[4]
+          sign_update = sys.argv[5]
+          key_file = sys.argv[6]
+          root = ET.fromstring(feed.read_bytes())
+          items = root.findall('channel/item')
+          assert root.tag == 'rss' and len(items) == 1, 'Expected 1 item in appcast.xml'
+          item = items[0]
+          assert item.findtext(SP + 'version', '') == build, 'Appcast build mismatch'
+          enc = item.find('enclosure')
+          assert enc is not None, 'Missing enclosure'
+          assert enc.get('url') == prefix + archive.name, f"URL mismatch: {enc.get('url')}"
+          assert enc.get('length') == str(archive.stat().st_size), 'Length mismatch'
+          sig = enc.get(SP + 'edSignature', '')
+          assert len(base64.b64decode(sig, validate=True)) == 64, 'Bad edSignature'
+          subprocess.run([sign_update, '--ed-key-file', key_file, '--verify', str(archive), sig], check=True)
+          print('Sparkle appcast.xml + ZIP edSignature verified OK!')
+          PY
+
+          # 6. 复制正式 Sparkle 产物到 ./dist/sparkle-<arch>/
+          mkdir -p "./dist/sparkle-${TARGET_ARCH}"
+          cp "$ARCHIVE_PATH" "./dist/sparkle-${TARGET_ARCH}/$ARCHIVE_NAME"
+          cp "$SPARKLE_STAGE/appcast.xml" "./dist/sparkle-${TARGET_ARCH}/appcast.xml"
+          ls -lh "./dist/sparkle-${TARGET_ARCH}"
+
       - name: Upload Artifact
         if: steps.filter.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: cloud-vpn-${{ matrix.platform }}${{ matrix.arch && format('-{0}', matrix.arch) || '' }}
           path: ./dist
+          overwrite: true
+
+      - name: Upload Sparkle Release Artifact (macOS)
+        if: steps.filter.outputs.run == 'true' && matrix.platform == 'macos' && env.IS_STABLE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-vpn-macos-sparkle-${{ matrix.arch }}
+          path: ./dist/sparkle-${{ matrix.arch }}
+          if-no-files-found: ignore
           overwrite: true
 
   release:
