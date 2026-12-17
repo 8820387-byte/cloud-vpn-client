@@ -13,6 +13,8 @@ on:
           - android
           - windows
           - macos
+          - macos-arm64
+          - macos-amd64
       channel:
         description: '构建通道（pre 预览 / stable 正式）'
         required: false
@@ -59,11 +61,12 @@ jobs:
         id: filter
         run: |
           SELECTED="${{ inputs.platform || 'all' }}"
-          if [ "$SELECTED" = "all" ] || [ "$SELECTED" = "${{ matrix.platform }}" ]; then
+          TARGET_FULL="${{ matrix.platform }}-${{ matrix.arch }}"
+          if [ "$SELECTED" = "all" ] || [ "$SELECTED" = "${{ matrix.platform }}" ] || [ "$SELECTED" = "$TARGET_FULL" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "Skipping ${{ matrix.platform }} (selected: $SELECTED)"
+            echo "Skipping $TARGET_FULL (selected: $SELECTED)"
           fi
 
       - name: Free Disk Space (Android)
@@ -87,10 +90,8 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE" ]; then
-            echo "$KEYSTORE" | base64 --decode > android/app/keystore.jks
-            echo "keyAlias=$KEY_ALIAS" >> android/local.properties
-            echo "storePassword=$STORE_PASSWORD" >> android/local.properties
-            echo "keyPassword=$KEY_PASSWORD" >> android/local.properties
+            printf '%s' "$KEYSTORE" | base64 --decode > android/app/keystore.jks
+            printf '\nkeyAlias=%s\nstorePassword=%s\nkeyPassword=%s\n' "$KEY_ALIAS" "$STORE_PASSWORD" "$KEY_PASSWORD" >> android/local.properties
           else
             echo "No Android keystore secret configured, using debug signing."
           fi
@@ -157,6 +158,29 @@ jobs:
           CLOUD_MAC_PRE_UPDATE_PUBLIC_KEY: ${{ vars.CLOUD_MAC_PRE_UPDATE_PUBLIC_KEY }}
           CLOUD_MAC_PRE_UPDATE_BASE_URL: ${{ vars.CLOUD_MAC_PRE_UPDATE_BASE_URL }}
         run: dart setup.dart ${{ matrix.platform }} ${{ matrix.arch && format('--arch {0}', matrix.arch) || '' }} ${{ env.IS_STABLE == 'true' && '--env stable' || '--env pre' }}
+
+      - name: Verify Android Release APK Signature
+        if: steps.filter.outputs.run == 'true' && matrix.platform == 'android' && env.IS_STABLE == 'true'
+        env:
+          HAS_KEYSTORE: ${{ secrets.KEYSTORE != '' }}
+        run: |
+          set -euo pipefail
+          APK_PATH="$(find ./dist -type f -name '*.apk' | head -n 1)"
+          if [ -z "$APK_PATH" ]; then
+            echo "No APK found under ./dist"
+            exit 1
+          fi
+          APKSIGNER="$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)"
+          echo "Verifying $APK_PATH with $APKSIGNER"
+          VERIFY_OUT="$("$APKSIGNER" verify --verbose --print-certs "$APK_PATH")"
+          echo "$VERIFY_OUT"
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            echo "$VERIFY_OUT" | grep -q "Verified using v2 scheme"
+            if echo "$VERIFY_OUT" | grep -q "Android Debug"; then
+              echo "ERROR: APK is still debug-signed!"
+              exit 1
+            fi
+          fi
 
       - name: Sign Windows Artifacts (Authenticode Optional)
         if: steps.filter.outputs.run == 'true' && matrix.platform == 'windows'
@@ -342,13 +366,23 @@ jobs:
           SPARKLE_BIN="$SPARKLE_DIR/bin"
           chmod +x "$SPARKLE_BIN/generate_appcast" "$SPARKLE_BIN/sign_update" "$SPARKLE_BIN/generate_keys"
 
-          # 3. 以 0600 临时文件加载 Sparkle 私钥（退出时自动清理，不打印）
+          # 3. 规范化并加载 Sparkle 私钥（不打印私钥内容，退出自动清理）
           umask 077
           KEY_FILE="$RUNNER_TEMP/sparkle_ed.key"
-          trap 'rm -f "$KEY_FILE"' EXIT
-          printf '%s' "$MACOS_SPARKLE_PRIVATE_KEY" > "$KEY_FILE"
+          SPARKLE_KC="$RUNNER_TEMP/sparkle-ed.keychain-db"
+          trap 'rm -f "$KEY_FILE"; security delete-keychain "$SPARKLE_KC" >/dev/null 2>&1 || true' EXIT
+          python3 - "$KEY_FILE" <<'PY'
+          import base64, os, sys
+          raw = os.environ['MACOS_SPARKLE_PRIVATE_KEY'].strip()
+          dec = base64.b64decode(raw, validate=True)
+          assert len(dec) == 32, f"Expected 32-byte Ed25519 seed, got {len(dec)}"
+          clean = base64.b64encode(dec).decode('ascii')
+          with open(sys.argv[1], 'w', encoding='ascii', newline='\n') as f:
+              f.write(clean + '\n')
+          print(f"Sparkle private key validated: b64_len={len(clean)}, raw_bytes={len(dec)}")
+          PY
 
-          # 4. 使用 ditto 打包官网规范 ZIP 并签发带签名的 appcast.xml
+          # 4. 使用 ditto 打包官网规范 ZIP 并签发带签名的 appcast.xml（自动兼容 stdin / file / Keychain）
           SPARKLE_STAGE="$RUNNER_TEMP/sparkle_stage"
           rm -rf "$SPARKLE_STAGE" && mkdir -p "$SPARKLE_STAGE"
           ARCHIVE_NAME="Cloud-${BUILD_NUMBER}-${TARGET_ARCH}.zip"
@@ -356,15 +390,33 @@ jobs:
           /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ARCHIVE_PATH"
 
           PREFIX="${CLOUD_MAC_UPDATE_BASE_URL%/}/${TARGET_ARCH}/"
-          "$SPARKLE_BIN/generate_appcast" \
-            --ed-key-file "$KEY_FILE" \
-            --download-url-prefix "$PREFIX" \
-            --maximum-deltas 0 \
-            "$SPARKLE_STAGE"
+          USE_KEYCHAIN="false"
+          if "$SPARKLE_BIN/generate_appcast" --ed-key-file - --download-url-prefix "$PREFIX" --maximum-deltas 0 "$SPARKLE_STAGE" < "$KEY_FILE"; then
+            echo "generate_appcast succeeded via stdin (--ed-key-file -)"
+          elif "$SPARKLE_BIN/generate_appcast" --ed-key-file "$KEY_FILE" --download-url-prefix "$PREFIX" --maximum-deltas 0 "$SPARKLE_STAGE"; then
+            echo "generate_appcast succeeded via file (--ed-key-file)"
+          else
+            echo "Falling back to ephemeral macOS Keychain for Sparkle signing..."
+            KC_PASS="$(uuidgen)"
+            security create-keychain -p "$KC_PASS" "$SPARKLE_KC"
+            security set-keychain-settings -lut 3600 "$SPARKLE_KC"
+            security unlock-keychain -p "$KC_PASS" "$SPARKLE_KC"
+            security list-keychain -d user -s "$SPARKLE_KC"
+            security default-keychain -d user -s "$SPARKLE_KC"
+            "$SPARKLE_BIN/generate_keys" -f "$KEY_FILE"
+            "$SPARKLE_BIN/generate_appcast" --download-url-prefix "$PREFIX" --maximum-deltas 0 "$SPARKLE_STAGE"
+            USE_KEYCHAIN="true"
+            echo "generate_appcast succeeded via ephemeral Keychain"
+          fi
 
-          # 5. 使用 Sparkle 官方 sign_update 校验 appcast.xml 签名与 ZIP edSignature
-          "$SPARKLE_BIN/sign_update" --ed-key-file "$KEY_FILE" --verify "$SPARKLE_STAGE/appcast.xml"
-          python3 - "$SPARKLE_STAGE/appcast.xml" "$ARCHIVE_PATH" "$PREFIX" "$BUILD_NUMBER" "$SPARKLE_BIN/sign_update" "$KEY_FILE" <<'PY'
+          # 5. 严格校验 appcast.xml 签名与 ZIP edSignature
+          if [ "$USE_KEYCHAIN" = "true" ]; then
+            "$SPARKLE_BIN/sign_update" --verify "$SPARKLE_STAGE/appcast.xml"
+          else
+            "$SPARKLE_BIN/sign_update" --ed-key-file - --verify "$SPARKLE_STAGE/appcast.xml" < "$KEY_FILE" || \
+              "$SPARKLE_BIN/sign_update" --ed-key-file "$KEY_FILE" --verify "$SPARKLE_STAGE/appcast.xml"
+          fi
+          python3 - "$SPARKLE_STAGE/appcast.xml" "$ARCHIVE_PATH" "$PREFIX" "$BUILD_NUMBER" "$SPARKLE_BIN/sign_update" "$KEY_FILE" "$USE_KEYCHAIN" <<'PY'
           import base64, subprocess, sys
           from pathlib import Path
           import xml.etree.ElementTree as ET
@@ -375,6 +427,7 @@ jobs:
           build = sys.argv[4]
           sign_update = sys.argv[5]
           key_file = sys.argv[6]
+          use_kc = sys.argv[7] == 'true'
           root = ET.fromstring(feed.read_bytes())
           items = root.findall('channel/item')
           assert root.tag == 'rss' and len(items) == 1, 'Expected 1 item in appcast.xml'
@@ -386,7 +439,13 @@ jobs:
           assert enc.get('length') == str(archive.stat().st_size), 'Length mismatch'
           sig = enc.get(SP + 'edSignature', '')
           assert len(base64.b64decode(sig, validate=True)) == 64, 'Bad edSignature'
-          subprocess.run([sign_update, '--ed-key-file', key_file, '--verify', str(archive), sig], check=True)
+          if use_kc:
+              subprocess.run([sign_update, '--verify', str(archive), sig], check=True)
+          else:
+              with open(key_file, 'rb') as kf:
+                  r = subprocess.run([sign_update, '--ed-key-file', '-', '--verify', str(archive), sig], stdin=kf)
+              if r.returncode != 0:
+                  subprocess.run([sign_update, '--ed-key-file', key_file, '--verify', str(archive), sig], check=True)
           print('Sparkle appcast.xml + ZIP edSignature verified OK!')
           PY
 
