@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/vpn_pause.dart';
 import 'package:fl_clash/xboard/features/auth/auth.dart';
 import 'package:fl_clash/xboard/services/services.dart';
 import 'package:fl_clash/xboard/sdk/xboard_sdk.dart';
@@ -107,6 +108,7 @@ class XBoardUserAuthNotifier extends Notifier<UserAuthState> {
     }
   }
   Future<void> handleTokenExpired() async {
+    vpnPause.cancel();
     commonPrint.log('处理token过期，清除认证状态');
     _session++;
     ref.read(profileImportProvider.notifier).clearState();
@@ -331,6 +333,7 @@ class XBoardUserAuthNotifier extends Notifier<UserAuthState> {
     }
   }
   Future<void> logout() async {
+    vpnPause.cancel();
     commonPrint.log('用户登出');
     _session++;
     ref.read(profileImportProvider.notifier).clearState();

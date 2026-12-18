@@ -92,7 +92,7 @@ class Request {
     "https://ipinfo.io/json/": IpInfo.fromIpInfoIoJson,
   };
 
-  Future<IpInfo?> checkIp({required CancelToken cancelToken}) async {
+  Future<IpInfo?> checkIp({required CancelToken cancelToken, bool ipv4Only = false}) async {
     final started = globalState.appState.runTime != null;
     final port = globalState.config.patchClashConfig.mixedPort;
     final route = started ? 'PROXY $localhost:$port' : 'DIRECT';
@@ -118,7 +118,9 @@ class Request {
           final body = response.data;
           if (response.statusCode != HttpStatus.ok || body == null) return null;
           final info = source.value(body);
-          if (InternetAddress.tryParse(info.ip) == null ||
+          final address = InternetAddress.tryParse(info.ip);
+          if (address == null ||
+              (ipv4Only && address.type != InternetAddressType.IPv4) ||
               !RegExp(r'^[a-zA-Z]{2}$').hasMatch(info.countryCode)) {
             return null;
           }

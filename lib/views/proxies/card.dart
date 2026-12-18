@@ -130,14 +130,37 @@ class ProxyCard extends StatelessWidget {
           builder: (_, ref, child) {
             final selectedProxyName =
                 ref.watch(getSelectedProxyNameProvider(groupName));
-            return CommonCard(
-              key: key,
-              onPressed: () {
-                _changeProxy(ref);
-              },
-              isSelected: selectedProxyName == proxy.name,
-              child: child!,
-            );
+            final selected = selectedProxyName == proxy.name;
+            final c = Theme.of(context).colorScheme;
+            return Semantics(
+                selected: selected,
+                button: true,
+                child: Material(
+                    key: key,
+                    color:
+                        selected ? c.primaryContainer : c.surfaceContainerLow,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(17),
+                        side: BorderSide(
+                            color: selected ? c.primary : c.outlineVariant,
+                            width: selected ? 1.25 : .7)),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                        onTap: () => _changeProxy(ref),
+                        child: Stack(fit: StackFit.passthrough, children: [
+                          child!,
+                          if (selected)
+                            Positioned(
+                                left: 0,
+                                top: 10,
+                                bottom: 10,
+                                child: Container(
+                                    width: 3,
+                                    decoration: BoxDecoration(
+                                        color: c.primary,
+                                        borderRadius:
+                                            BorderRadius.circular(2))))
+                        ]))));
           },
           child: Container(
             alignment: Alignment.centerLeft,

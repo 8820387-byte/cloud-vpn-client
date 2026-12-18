@@ -20,6 +20,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'common/common.dart';
 import 'common/mac_updates.dart';
+import 'common/site_routes.dart';
+import 'common/network_protection.dart';
+import 'common/tcp_fallback.dart';
 import 'xboard/features/update_check/services/upgrade_review.dart';
 import 'controller.dart';
 import 'models/models.dart';
@@ -91,11 +94,7 @@ class GlobalState {
 
   init() async {
     packageInfo = await PackageInfo.fromPlatform();
-    config = await preferences.getConfig() ??
-        Config(
-          themeProps: defaultThemeProps,
-        );
-    await globalState.migrateOldData(config);
+    config = await preferences.loadCloudConfig();
     await upgradeGate.initialize(
       packageInfo.version, int.tryParse(packageInfo.buildNumber) ?? 0,
       config.currentProfile?.selectedMap[activeSelector(config.patchClashConfig.mode)],
@@ -137,7 +136,12 @@ class GlobalState {
     if (macUpdates.preparing || upgradeGate.blocked) return;
     startTime ??= DateTime.now();
     await clashCore.startListener();
-    await service?.startVpn();
+    final androidService = service;
+    if (androidService != null && await androidService.startVpn() != true) {
+      startTime = null;
+      await clashCore.stopListener();
+      return;
+    }
     startUpdateTasks(tasks);
   }
 
@@ -278,17 +282,6 @@ class GlobalState {
     launchUrl(Uri.parse(url));
   }
 
-  Future<void> migrateOldData(Config config) async {
-    final clashConfig = await preferences.getClashConfig();
-    if (clashConfig != null) {
-      config = config.copyWith(
-        patchClashConfig: clashConfig,
-      );
-      preferences.clearClashConfig();
-      preferences.saveConfig(config);
-    }
-  }
-
   CoreState getCoreState() {
     final currentProfile = config.currentProfile;
     return CoreState(
@@ -305,9 +298,16 @@ class GlobalState {
     final clashConfig = await patchRawConfig(
       patchConfig: pathConfig,
     );
+    final profile = config.currentProfile;
+    final selected = {...?profile?.selectedMap};
+    if (profile != null && await TcpFallback.enabled(profile.id) &&
+        TcpFallback.apply(clashConfig)) {
+      selected['Cloud'] = TcpFallback.auto;
+      selected['GLOBAL'] = TcpFallback.auto;
+    }
     final params = SetupParams(
       config: clashConfig,
-      selectedMap: config.currentProfile?.selectedMap ?? {},
+      selectedMap: selected,
       testUrl: config.appSetting.testUrl,
     );
     return params;
@@ -354,6 +354,10 @@ class GlobalState {
     rawConfig["tun"]["stack"] = realPatchConfig.tun.stack.name;
     rawConfig["tun"]["route-address"] = realPatchConfig.tun.routeAddress;
     rawConfig["tun"]["auto-route"] = realPatchConfig.tun.autoRoute;
+    if (system.isDesktop) {
+      NetworkProtection.patchTun(
+          rawConfig["tun"] as Map, await NetworkProtection.readStrict());
+    }
     rawConfig["geodata-loader"] = realPatchConfig.geodataLoader.name;
     if (rawConfig["sniffer"]?["sniff"] != null) {
       for (final value in (rawConfig["sniffer"]?["sniff"] as Map).values) {
@@ -415,11 +419,7 @@ class GlobalState {
     final isEnableDns = rawConfig["dns"]["enable"] == true;
     final overrideDns = globalState.config.overrideDns;
     if (overrideDns || !isEnableDns) {
-      final dns = switch (!isEnableDns) {
-        true => realPatchConfig.dns.copyWith(
-            nameserver: [...realPatchConfig.dns.nameserver, "system://"]),
-        false => realPatchConfig.dns,
-      };
+      final dns = realPatchConfig.dns;
       rawConfig["dns"] = dns.toJson();
       rawConfig["dns"]["nameserver-policy"] = {};
       for (final entry in dns.nameserverPolicy.entries) {
@@ -441,7 +441,8 @@ class GlobalState {
         rules = [...overrideData.runningRule, ...rules];
       }
     }
-    rawConfig["rule"] = rules;
+    final routes = await SiteRoutes.load();
+    rawConfig["rule"] = [...routes.rules, ...rules];
     return rawConfig;
   }
 

@@ -1,4 +1,8 @@
+import 'package:fl_clash/xboard/features/shared/widgets/cloud_design.dart';
+import 'package:fl_clash/xboard/features/shared/widgets/cloud_connection.dart';
 import 'dart:async';
+import 'dart:io';
+import 'package:fl_clash/views/config/protection.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -10,58 +14,46 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/xboard/features/shared/shared.dart';
 import 'package:fl_clash/xboard/features/latency/services/auto_latency_service.dart';
 import 'package:fl_clash/xboard/features/subscription/services/subscription_status_checker.dart';
-import 'package:fl_clash/xboard/features/payment/pages/plans.dart';
+import '../widgets/ip_passport.dart';
+import '../widgets/network_check.dart';
 import 'package:fl_clash/xboard/features/auth/pages/login_page.dart';
 import 'package:fl_clash/xboard/features/online_support/pages/online_support_page.dart';
 import '../widgets/subscription_usage_card.dart';
 import '../widgets/xboard_connect_button.dart';
+
 class XBoardHomePage extends ConsumerStatefulWidget {
   const XBoardHomePage({super.key});
   @override
   ConsumerState<XBoardHomePage> createState() => _XBoardHomePageState();
 }
-class _XBoardHomePageState extends ConsumerState<XBoardHomePage> with PageMixin {
-  @override
-  Widget? get leading {
-    if (system.isDesktop) return null;
-    return TextButton.icon(
-      onPressed: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const OnlineSupportPage()),
-      ),
-      icon: const Icon(Icons.support_agent, size: 18),
-      label: const Text('客服'),
-    );
-  }
 
+class _XBoardHomePageState extends ConsumerState<XBoardHomePage>
+    with PageMixin {
   @override
-  List<Widget> get actions {
-    if (system.isDesktop) {
-      return [];
-    }
-    return [
-      TextButton.icon(
-        icon: const Icon(Icons.card_giftcard, size: 20),
-        label: Text(appLocalizations.xboardPlanInfo),
-        onPressed: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (context) => const PlansView(),
-            ),
-          );
-        },
-        style: TextButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          minimumSize: Size.zero,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-      ),
-    ];
-  }
+  Widget? get leading => const CloudBrand();
+  @override
+  List<Widget> get actions => [
+        IconButton(
+            tooltip: '网络体检',
+            icon: const Icon(Icons.monitor_heart_outlined),
+            onPressed: () => showDialog(
+                context: context, builder: (_) => const NetworkCheck())),
+        IconButton(
+            tooltip: '在线客服',
+            icon: const Icon(Icons.headset_mic_outlined),
+            onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const OnlineSupportPage()))),
+        const SizedBox(width: 8),
+      ];
+
   bool _hasInitialized = false;
   bool _hasStartedLatencyTesting = false;
   @override
   void initState() {
     super.initState();
+    ref.listenManual(isCurrentPageProvider(PageLabel.xboard), (_, current) {
+      if (current) initPageState();
+    }, fireImmediately: true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _hasInitialized) return;
       _hasInitialized = true;
@@ -70,14 +62,16 @@ class _XBoardHomePageState extends ConsumerState<XBoardHomePage> with PageMixin 
         // A refresh can keep the same profile ID. Restore the authenticated
         // user's cached file even when there is no provider change event.
         final profile = ref.read(currentProfileProvider);
-        if (profile != null && profile.url.isNotEmpty &&
+        if (profile != null &&
+            profile.url.isNotEmpty &&
             profile.url == userState.subscriptionInfo?.subscribeUrl &&
             ref.read(currentGroupsStateProvider).value.isEmpty) {
           globalState.appController.applyProfileDebounce(silence: true);
         }
         Future.delayed(const Duration(seconds: 1), () {
           if (mounted) {
-            subscriptionStatusChecker.checkSubscriptionStatusOnStartup(context, ref);
+            subscriptionStatusChecker.checkSubscriptionStatusOnStartup(
+                context, ref);
           }
         });
       }
@@ -101,7 +95,9 @@ class _XBoardHomePageState extends ConsumerState<XBoardHomePage> with PageMixin 
       }
     });
     ref.listenManual(groupsProvider, (previous, next) {
-      if ((previous?.isEmpty ?? true) && next.isNotEmpty && !_hasStartedLatencyTesting) {
+      if ((previous?.isEmpty ?? true) &&
+          next.isNotEmpty &&
+          !_hasStartedLatencyTesting) {
         _hasStartedLatencyTesting = true;
         Future.delayed(const Duration(seconds: 2), () {
           if (mounted) {
@@ -111,104 +107,18 @@ class _XBoardHomePageState extends ConsumerState<XBoardHomePage> with PageMixin 
       }
     });
   }
+
   @override
-  Widget build(BuildContext context) {
-    return Consumer(
-      builder: (_, ref, __) {
-        ref.listenManual(
-          isCurrentPageProvider(PageLabel.xboard),
-          (prev, next) {
-            if (prev != next && next == true) {
-              initPageState();
-            }
-          },
-          fireImmediately: true,
-        );
-        
-        // 获取屏幕高度并计算自适应间距
-        final screenHeight = MediaQuery.of(context).size.height;
-        final appBarHeight = kToolbarHeight;
-        final statusBarHeight = MediaQuery.of(context).padding.top;
-        final bottomNavHeight = 60.0; // 底部导航栏高度
-        final availableHeight = screenHeight - appBarHeight - statusBarHeight - bottomNavHeight;
-        
-        // 根据可用高度调整间距
-        double sectionSpacing;
-        double verticalPadding;
-        double horizontalPadding;
-        
-        if (availableHeight < 500) {
-          // 小屏幕：紧凑布局
-          sectionSpacing = 8.0;
-          verticalPadding = 8.0;
-          horizontalPadding = 12.0;
-        } else if (availableHeight < 650) {
-          // 中等屏幕：适中布局
-          sectionSpacing = 10.0;
-          verticalPadding = 10.0;
-          horizontalPadding = 16.0;
-        } else {
-          // 大屏幕：标准布局
-          sectionSpacing = 14.0;
-          verticalPadding = 12.0;
-          horizontalPadding = 16.0;
-        }
-        
-        return Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                Theme.of(context).colorScheme.surface,
-              ],
-            ),
-          ),
-          child: SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(vertical: verticalPadding),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight - (2 * verticalPadding),
-                    ),
-                    child: IntrinsicHeight(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const NoticeBanner(),
-                          Padding(
-                            padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-                            child: _buildUsageSection(),
-                          ),
-                          SizedBox(height: sectionSpacing),
-                          Padding(
-                            padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-                            child: _buildProxyModeSection(),
-                          ),
-                          SizedBox(height: sectionSpacing),
-                          const NodeSelectorBar(),
-                          SizedBox(height: sectionSpacing),
-                          Padding(
-                            padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-                            child: _buildConnectionSection(),
-                          ),
-                          // 添加弹性空间，确保内容不会太紧凑
-                          if (availableHeight > 600) const Spacer(),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => CloudHomeLayout(
+      connection: Platform.isAndroid
+          ? const Column(children: [WifiLoginNotice(), XBoardConnectButton()])
+          : const XBoardConnectButton(),
+      route: const NodeSelectorBar(),
+      modes: const XBoardOutboundMode(),
+      passport: const IpPassport(),
+      notice: const NoticeBanner(),
+      usage: _buildUsageSection());
+
   Widget _buildUsageSection() {
     return Consumer(
       builder: (context, ref, child) {
@@ -223,16 +133,7 @@ class _XBoardHomePageState extends ConsumerState<XBoardHomePage> with PageMixin 
       },
     );
   }
-  Widget _buildConnectionSection() {
-    return Consumer(
-      builder: (context, ref, child) {
-        return const XBoardConnectButton(isFloating: false);
-      },
-    );
-  }
-  Widget _buildProxyModeSection() {
-    return const XBoardOutboundMode();
-  }
+
   void _showTokenExpiredDialog() {
     if (!mounted) return;
     showDialog(
@@ -290,6 +191,7 @@ class _XBoardHomePageState extends ConsumerState<XBoardHomePage> with PageMixin 
       }
     });
   }
+
   void _performInitialLatencyTest() {
     if (!mounted) return;
     autoLatencyService.testCurrentNode();

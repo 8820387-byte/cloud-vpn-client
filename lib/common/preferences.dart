@@ -49,9 +49,11 @@ class Preferences {
         false;
   }
 
-  clearClashConfig() async {
-    final preferences = await sharedPreferencesCompleter.future;
-    preferences?.remove(clashConfigKey);
+  Future<Config> loadCloudConfig() async {
+    final prefs = await sharedPreferencesCompleter.future;
+    final saved = await getConfig() ?? Config(themeProps: defaultThemeProps);
+    if (prefs == null) return saved;
+    return migrateCloudPrivacy(prefs, saved, legacy: await getClashConfig());
   }
 
   clearPreferences() async {
@@ -61,3 +63,47 @@ class Preferences {
 }
 
 final preferences = Preferences();
+
+// Keep the marker behind both writes so an interrupted upgrade is retryable.
+Future<Config> migrateCloudPrivacy(SharedPreferences prefs, Config saved,
+    {ClashConfig? legacy}) async {
+  const key = 'cloud3PrivacyMigrated';
+  final migrated = prefs.getBool(key) == true;
+  var config =
+      legacy == null ? saved : saved.copyWith(patchClashConfig: legacy);
+  if (migrated && legacy == null) return saved;
+  if (!migrated) {
+    config = config.copyWith.vpnProps(allowBypass: false);
+    final dns = config.patchClashConfig.dns;
+    const oldNames = [
+      'https://doh.pub/dns-query',
+      'https://dns.alidns.com/dns-query'
+    ];
+    const oldDns = Dns(
+      respectRules: false,
+      defaultNameserver: ['223.5.5.5'],
+      nameserver: oldNames,
+      proxyServerNameserver: ['https://doh.pub/dns-query'],
+      nameserverPolicy: {
+        'www.baidu.com': '114.114.114.114',
+        '+.internal.crop.com': '10.0.0.1',
+        'geosite:cn': 'https://doh.pub/dns-query',
+      },
+    );
+    // Older partial JSON may have inherited some of the new defaults.
+    if (!config.overrideDns &&
+        (dns == oldDns ||
+            dns == const Dns(nameserver: oldNames) ||
+            dns ==
+                const Dns(nameserver: ['https://dns.alidns.com/dns-query']))) {
+      config = config.copyWith.patchClashConfig(dns: const Dns());
+    }
+  }
+  if ((legacy != null || config != saved) &&
+      !await prefs.setString(configKey, jsonEncode(config))) {
+    return config;
+  }
+  if (legacy != null && !await prefs.remove(clashConfigKey)) return config;
+  if (!migrated) await prefs.setBool(key, true);
+  return config;
+}

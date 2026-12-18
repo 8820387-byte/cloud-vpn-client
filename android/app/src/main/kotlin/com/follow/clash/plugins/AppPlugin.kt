@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.ComponentInfo
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.net.Uri
 import android.os.Build
@@ -54,7 +56,7 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
 
     private lateinit var scope: CoroutineScope
 
-    private var vpnCallBack: (() -> Unit)? = null
+    private var vpnCallBack: ((Boolean) -> Unit)? = null
 
     private val iconMap = mutableMapOf<String, String?>()
 
@@ -155,8 +157,40 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         }
     }
 
+    // Restrict this check to Android's own verdict for physical Wi-Fi networks.
+    // It needs no location permission and never sends a probe outside the tunnel.
+    @Suppress("DEPRECATION")
+    private fun needsWifiLogin(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+        val cm = activityRef?.get()?.getSystemService(ConnectivityManager::class.java)
+            ?: return false
+        return runCatching {
+            cm.allNetworks.any { network ->
+                val caps = cm.getNetworkCapabilities(network) ?: return@any false
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) &&
+                    !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun openNetworkSettings(wifi: Boolean): Boolean {
+        val activity = activityRef?.get() ?: return false
+        val action = if (wifi) Settings.ACTION_WIFI_SETTINGS else Settings.ACTION_VPN_SETTINGS
+        return listOf(action, Settings.ACTION_WIRELESS_SETTINGS).any {
+            runCatching { activity.startActivity(Intent(it)) }.isSuccess
+        }
+    }
+
     override fun onMethodCall(call: MethodCall, result: Result) {
         when (call.method) {
+            "vpnProtectionState" -> result.success(
+                GlobalState.getCurrentVPNPlugin()?.protectionState() ?: "unknown"
+            )
+            "needsWifiLogin" -> result.success(needsWifiLogin())
+            "openWifiSettings" -> result.success(openNetworkSettings(true))
+            "openVpnSettings" -> result.success(openNetworkSettings(false))
             "moveTaskToBack" -> {
                 activityRef?.get()?.moveTaskToBack(true)
                 result.success(true)
@@ -510,14 +544,12 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         }
     }
 
-    fun requestVpnPermission(callBack: () -> Unit) {
-        vpnCallBack = callBack
+    fun requestVpnPermission(callBack: (Boolean) -> Unit) {
         val intent = VpnService.prepare(FlClashApplication.getAppContext())
-        if (intent != null) {
-            activityRef?.get()?.startActivityForResult(intent, VPN_PERMISSION_REQUEST_CODE)
-            return
-        }
-        vpnCallBack?.invoke()
+        if (intent == null) return callBack(true)
+        val activity = activityRef?.get() ?: return callBack(false)
+        vpnCallBack = callBack
+        activity.startActivityForResult(intent, VPN_PERMISSION_REQUEST_CODE)
     }
 
     fun requestNotificationsPermission() {
@@ -627,20 +659,23 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
     }
 
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
-        activityRef = WeakReference(binding.activity)
+        onAttachedToActivity(binding)
     }
 
     override fun onDetachedFromActivity() {
+        vpnCallBack?.invoke(false)
+        vpnCallBack = null
         channel.invokeMethod("exit", null)
         activityRef = null
     }
 
     private fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         if (requestCode == VPN_PERMISSION_REQUEST_CODE) {
-            if (resultCode == FlutterActivity.RESULT_OK) {
-                GlobalState.initServiceEngine()
-                vpnCallBack?.invoke()
-            }
+            val granted = resultCode == FlutterActivity.RESULT_OK
+            val callback = vpnCallBack
+            vpnCallBack = null
+            if (granted) GlobalState.initServiceEngine()
+            callback?.invoke(granted)
         }
         return true
     }

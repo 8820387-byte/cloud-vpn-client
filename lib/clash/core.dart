@@ -142,8 +142,17 @@ class ClashCore {
     return await clashInterface.closeConnections();
   }
 
-  resetConnections() {
-    clashInterface.resetConnections();
+  Future<bool> refreshNetwork(DateTime changed, bool Function() current) async {
+    if (!current() || !await clashInterface.resetConnections()) return false;
+    final stale = (await getConnections()).where((connection) =>
+        connection.metadata.network.toLowerCase() == 'udp' &&
+        !connection.start.isAfter(changed));
+    // Never drop a new UDP session opened after handover, or an active TCP download.
+    for (final connection in stale) {
+      if (!current()) return false;
+      await clashInterface.closeConnection(connection.id);
+    }
+    return true;
   }
 
   Future<List<ExternalProvider>> getExternalProviders() async {

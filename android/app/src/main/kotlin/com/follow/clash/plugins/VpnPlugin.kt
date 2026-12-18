@@ -41,6 +41,14 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private var flClashService: BaseServiceInterface? = null
     private var options: VpnOptions? = null
     private var isBind: Boolean = false
+    private var pendingStart: ((Boolean) -> Unit)? = null
+
+    private fun finishStart(success: Boolean) {
+        val callback = pendingStart ?: return
+        pendingStart = null
+        if (!success) GlobalState.runState.value = RunState.STOP
+        callback(success)
+    }
     private lateinit var scope: CoroutineScope
     private var lastStartForegroundParams: StartForegroundParams? = null
     private var timerJob: Job? = null
@@ -58,12 +66,15 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 is FlClashService.LocalBinder -> service.getService()
                 else -> throw Exception("invalid binder")
             }
-            handleStartService()
+            if (pendingStart != null) handleStartService()
         }
+
+        override fun onNullBinding(name: ComponentName) = finishStart(false)
 
         override fun onServiceDisconnected(arg: ComponentName) {
             isBind = false
             flClashService = null
+            finishStart(false)
         }
     }
 
@@ -77,6 +88,7 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     override fun onDetachedFromEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
+        finishStart(false)
         unRegisterNetworkCallback()
         flutterMethodChannel.setMethodCallHandler(null)
     }
@@ -85,7 +97,7 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         when (call.method) {
             "start" -> {
                 val data = call.argument<String>("data")
-                result.success(handleStart(Gson().fromJson(data, VpnOptions::class.java)))
+                handleStart(Gson().fromJson(data, VpnOptions::class.java)) { result.success(it) }
             }
 
             "stop" -> {
@@ -99,22 +111,22 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         }
     }
 
-    fun handleStart(options: VpnOptions): Boolean {
-        onUpdateNetwork();
-        if (options.enable != this.options?.enable) {
-            this.flClashService = null
-        }
-        this.options = options
-        when (options.enable) {
-            true -> handleStartVpn()
-            false -> handleStartService()
-        }
-        return true
-    }
-
-    private fun handleStartVpn() {
-        GlobalState.getCurrentAppPlugin()?.requestVpnPermission {
-            handleStartService()
+    fun handleStart(options: VpnOptions, complete: (Boolean) -> Unit) {
+        if (pendingStart != null) return complete(false)
+        pendingStart = complete
+        try {
+            onUpdateNetwork()
+            if (options.enable != this.options?.enable) flClashService = null
+            this.options = options
+            if (!options.enable) return handleStartService()
+            val app = GlobalState.getCurrentAppPlugin() ?: return finishStart(false)
+            app.requestVpnPermission { granted ->
+                if (pendingStart === complete) {
+                    if (granted) handleStartService() else finishStart(false)
+                }
+            }
+        } catch (_: Exception) {
+            finishStart(false)
         }
     }
 
@@ -123,6 +135,19 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     val networks = mutableSetOf<Network>()
+
+    fun protectionState(): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return "unknown"
+        if (GlobalState.runState.value != RunState.START) return "unknown"
+        val service = flClashService as? FlClashVpnService ?: return "unknown"
+        return runCatching {
+            when {
+                service.isAlwaysOn && service.isLockdownEnabled -> "locked"
+                service.isAlwaysOn -> "always"
+                else -> "off"
+            }
+        }.getOrDefault("unknown")
+    }
 
     fun onUpdateNetwork() {
         val dns = networks.flatMap { network ->
@@ -209,20 +234,27 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     private fun handleStartService() {
-        if (flClashService == null) {
-            bindService()
-            return
-        }
-        GlobalState.runLock.withLock {
-            if (GlobalState.runState.value == RunState.START) return
-            GlobalState.runState.value = RunState.START
-            val fd = flClashService?.start(options!!)
-            Core.startTun(
-                fd = fd ?: 0,
-                protect = this::protect,
-                resolverProcess = this::resolverProcess,
-            )
-            startForegroundJob()
+        try {
+            if (flClashService == null) {
+                bindService()
+                return
+            }
+            GlobalState.runLock.withLock {
+                if (GlobalState.runState.value != RunState.START) {
+                    val fd = flClashService?.start(options!!)
+                    Core.startTun(
+                        fd = fd ?: 0,
+                        protect = this::protect,
+                        resolverProcess = this::resolverProcess,
+                    )
+                    GlobalState.runState.value = RunState.START
+                    startForegroundJob()
+                }
+            }
+            finishStart(true)
+        } catch (_: Exception) {
+            runCatching { flClashService?.stop() }
+            finishStart(false)
         }
     }
 
@@ -253,6 +285,7 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     fun handleStop() {
+        finishStart(false)
         GlobalState.runLock.withLock {
             if (GlobalState.runState.value == RunState.STOP) return
             GlobalState.runState.value = RunState.STOP
@@ -271,6 +304,8 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             true -> Intent(FlClashApplication.getAppContext(), FlClashVpnService::class.java)
             false -> Intent(FlClashApplication.getAppContext(), FlClashService::class.java)
         }
-        FlClashApplication.getAppContext().bindService(intent, connection, Context.BIND_AUTO_CREATE)
+        if (!FlClashApplication.getAppContext().bindService(intent, connection, Context.BIND_AUTO_CREATE)) {
+            finishStart(false)
+        }
     }
 }

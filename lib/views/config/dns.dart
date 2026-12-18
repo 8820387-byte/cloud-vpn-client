@@ -13,7 +13,7 @@ class OverrideItem extends ConsumerWidget {
     final override = ref.watch(overrideDnsProvider);
     return ListItem.switchItem(
       title: Text(appLocalizations.overrideDns),
-      subtitle: Text(appLocalizations.overrideDnsDesc),
+      subtitle: const Text('启用后将替代订阅的 DNS 配置。错误的解析规则可能使域名查询泄露到本地网络或导致无法连接。'),
       delegate: SwitchDelegate(
         value: override,
         onChanged: (bool value) async {
@@ -670,7 +670,12 @@ class FallbackFilterOptions extends StatelessWidget {
 }
 
 const dnsItems = <Widget>[
-  OverrideItem(),
+  ExpansionTile(
+    leading: Icon(Icons.tune),
+    title: Text('高级 / 专家模式'),
+    subtitle: Text('自定义 DNS 有泄露风险，请谨慎修改'),
+    children: [OverrideItem()],
+  ),
   DnsOptions(),
   FallbackFilterOptions(),
 ];

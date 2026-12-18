@@ -62,7 +62,15 @@ String? checkoutPayload(Map<String, dynamic> response) {
   if (type == -1 && data == true) return '';
   if (data is! String || (type != 0 && type != 1)) return null;
   final value = data.trim();
-  if (type == 1) return secureLink(value);
+  if (type == 1) {
+    final native = Uri.tryParse(value);
+    if (native != null &&
+        {'alipays', 'alipay'}.contains(native.scheme) &&
+        alipayTarget(value) != null) {
+      return value;
+    }
+    return secureLink(value);
+  }
   return validQrPayload(value) ? value : null;
 }
 
@@ -92,4 +100,32 @@ bool validQrPayload(String value) {
   return uri != null &&
       (secureLink(value) != null ||
           {'weixin', 'alipay', 'alipays', 'wxp'}.contains(uri.scheme));
+}
+
+Uri? alipayTarget(String? raw, {String? method, bool resolved = false}) {
+  final text = raw?.trim() ?? '';
+  if (!validQrPayload(text)) return null;
+  final uri = Uri.parse(text);
+  final name = method?.toLowerCase() ?? '';
+  if (name.contains('微信') ||
+      name.contains('wechat') ||
+      name.contains('wxpay') ||
+      {'wxp', 'weixin'}.contains(uri.scheme)) {
+    return null;
+  }
+  // Neither a payment method label nor a resolved payload authenticates a URL.
+  if (!uri.hasAuthority ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      text.contains(RegExp(r'[\s\\]'))) {
+    return null;
+  }
+  if (uri.scheme == 'alipays') return uri;
+  if (uri.scheme != 'alipay' &&
+      !(uri.scheme == 'https' &&
+          (uri.host == 'alipay.com' || uri.host.endsWith('.alipay.com')))) {
+    return null;
+  }
+  return Uri.parse(
+      'alipays://platformapi/startapp?saId=10000007&qrcode=${Uri.encodeComponent(text)}');
 }

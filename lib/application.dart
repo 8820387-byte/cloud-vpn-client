@@ -5,6 +5,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:fl_clash/clash/clash.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mac_updates.dart';
+import 'package:fl_clash/common/network_protection.dart';
+import 'package:fl_clash/common/vpn_pause.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/manager/hotkey_manager.dart';
 import 'package:fl_clash/manager/manager.dart';
@@ -32,6 +34,51 @@ class Application extends ConsumerStatefulWidget {
 }
 
 class ApplicationState extends ConsumerState<Application> {
+  Timer? _networkDebounce;
+  NetworkRecovery? _recovery;
+  Set<ConnectivityResult>? _transport;
+  bool _wasOffline = false;
+
+  void _networkChanged(List<ConnectivityResult> results) {
+    final next = results.where((r) => r != ConnectivityResult.vpn &&
+        r != ConnectivityResult.none).toSet();
+    final offline = next.isEmpty && !results.contains(ConnectivityResult.vpn);
+    if (Platform.isAndroid) portalRefresh.value++;
+    globalState.appController.updateLocalIp();
+    globalState.appController.addCheckIpNumDebounce();
+    if (offline) {
+      _wasOffline = true;
+      _networkDebounce?.cancel();
+      _recovery?.cancel();
+      return;
+    }
+    if (next.isEmpty) return;
+    final previous = _transport;
+    _transport = next;
+    final moved = _wasOffline || (previous != null &&
+        (next.length != previous.length || !next.containsAll(previous)));
+    _wasOffline = false;
+    if (!moved) return;
+    _networkDebounce?.cancel();
+    _recovery?.cancel();
+    final changed = DateTime.now();
+    final started = globalState.startTime;
+    bool current() => mounted && globalState.isStart &&
+        globalState.startTime == started && connectionTransition.value == null &&
+        vpnPause.value == null && !_wasOffline;
+    if (!current()) return;
+    _networkDebounce = Timer(const Duration(milliseconds: 450), () {
+      late NetworkRecovery job;
+      job = NetworkRecovery(
+        active: current,
+        refresh: () => clashCore.refreshNetwork(changed, () => current() && identical(_recovery, job)),
+        onFailure: () => globalState.showNotifier('网络切换后暂时无法恢复，请检查 Wi-Fi 登录状态，或换一个入口。'),
+      );
+      _recovery = job;
+      unawaited(job.changed());
+    });
+  }
+
   Timer? _autoUpdateGroupTaskTimer;
   Timer? _autoUpdateProfilesTaskTimer;
 
@@ -63,7 +110,6 @@ class ApplicationState extends ConsumerState<Application> {
         globalState.appController = AppController(currentContext, ref);
       }
       await globalState.appController.init();
-      globalState.appController.initLink();
       app?.initShortcuts();
       
       // 使用新的域名服务架构，简化认证检查
@@ -217,13 +263,7 @@ class ApplicationState extends ConsumerState<Application> {
     return AppStateManager(
       child: ClashManager(
         child: ConnectivityManager(
-          onConnectivityChanged: (results) async {
-            if (!results.contains(ConnectivityResult.vpn)) {
-              await clashCore.closeConnections();
-            }
-            globalState.appController.updateLocalIp();
-            globalState.appController.addCheckIpNumDebounce();
-          },
+          onConnectivityChanged: _networkChanged,
           child: child,
         ),
       ),
@@ -306,6 +346,8 @@ class ApplicationState extends ConsumerState<Application> {
 
   @override
   Future<void> dispose() async {
+    _networkDebounce?.cancel();
+    _recovery?.cancel();
     if (Platform.isMacOS) {
       macUpdates.dispose();
       if (macUpdates.preparing) {
@@ -316,8 +358,7 @@ class ApplicationState extends ConsumerState<Application> {
       }
     }
     try {
-      linkManager.destroy();
-      _autoUpdateGroupTaskTimer?.cancel();
+        _autoUpdateGroupTaskTimer?.cancel();
       _autoUpdateProfilesTaskTimer?.cancel();
       
       // 释放XBoard SDK资源

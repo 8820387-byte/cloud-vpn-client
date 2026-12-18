@@ -6,7 +6,7 @@ import 'package:dio/io.dart';
 import 'package:fl_clash/xboard/sdk/xboard_sdk.dart';
 import 'package:flutter/material.dart';
 import '../models/checkout_options.dart';
-import '../widgets/checkout_code.dart';
+import '../widgets/alipay_checkout.dart';
 
 class PaymentGatewayPage extends StatefulWidget {
   final String paymentUrl;
@@ -26,7 +26,20 @@ class PaymentGatewayPage extends StatefulWidget {
   State<PaymentGatewayPage> createState() => _PaymentGatewayPageState();
 }
 
-class _PaymentGatewayPageState extends State<PaymentGatewayPage> {
+class _PaymentGatewayPageState extends State<PaymentGatewayPage>
+    with WidgetsBindingObserver {
+  bool _recheck = false;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || isFinalOrder(_status)) return;
+    if (_checking) {
+      _recheck = true;
+    } else {
+      _check();
+    }
+  }
+
   Timer? _timer;
   bool _resolving = false;
   bool _checking = false;
@@ -40,6 +53,7 @@ class _PaymentGatewayPageState extends State<PaymentGatewayPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _link = secureLink(widget.paymentUrl);
     if (_link != null && isCloudGateway(_link!)) {
       _resolving = true;
@@ -52,6 +66,7 @@ class _PaymentGatewayPageState extends State<PaymentGatewayPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }
@@ -121,7 +136,16 @@ class _PaymentGatewayPageState extends State<PaymentGatewayPage> {
       _queryFailed = result == null;
       _checking = false;
     });
+    // The purchase page handles the success notice and subscription refresh.
+    if (_status == 3 && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.of(context).pop(true);
+      return;
+    }
     if (isFinalOrder(_status)) return;
+    if (_recheck) {
+      _recheck = false;
+      return _check();
+    }
     _timer = Timer(const Duration(seconds: 5), _check);
   }
 
@@ -173,14 +197,17 @@ class _PaymentGatewayPageState extends State<PaymentGatewayPage> {
                       _status != 1 &&
                       widget.paymentUrl.isNotEmpty) ...[
                     const SizedBox(height: 18),
-                    if (_resolving)
-                      const CircularProgressIndicator()
-                    else ...[
-                      Text('请使用${widget.methodName ?? '支付应用'}扫码，核对收款方和金额'),
-                      const SizedBox(height: 10),
-                      CheckoutCode(
-                          qrText: _qrText, qrImage: _qrImage, payUrl: _link),
-                    ],
+                    if (_resolving) ...[
+                      const CircularProgressIndicator(),
+                      const SizedBox(height: 12),
+                      const Text('正在获取支付宝付款码…'),
+                    ] else
+                      AlipayCheckout(
+                          key: ValueKey((_qrText, _link)),
+                          method: widget.methodName,
+                          qrText: _qrText,
+                          qrImage: _qrImage,
+                          payUrl: _link),
                   ],
                   const SizedBox(height: 16),
                   SelectableText('订单号 ${widget.tradeNo}',

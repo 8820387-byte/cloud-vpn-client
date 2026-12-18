@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:fl_clash/clash/clash.dart';
+import 'package:fl_clash/clash/dedicated_route.dart';
 import 'package:fl_clash/clash/proxy_groups.dart';
 import 'package:fl_clash/common/archive.dart';
 import 'package:fl_clash/common/mac_updates.dart';
@@ -20,6 +21,8 @@ import 'package:path/path.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'common/common.dart';
+import 'common/vpn_pause.dart';
+import 'common/host_traffic.dart';
 import 'xboard/features/update_check/services/upgrade_review.dart';
 import 'xboard/features/update_check/services/upgrade_runtime.dart';
 import 'models/models.dart';
@@ -120,12 +123,20 @@ class AppController {
           return;
         }
       }
+      if (_ref.read(patchClashConfigProvider).mode != Mode.direct &&
+          !await _ensureDedicated()) {
+        return;
+      }
+      if (profile.id != _ref.read(currentProfileIdProvider)) return;
       await globalState.handleStart([
         updateRunTime,
         updateTraffic,
       ]);
+      if (globalState.isStart) vpnPause.cancel();
       addCheckIpNumDebounce();
     } else {
+      vpnPause.cancel();
+      hostTraffic = HostTraffic();
       await globalState.handleStop();
       await clashCore.resetTraffic();
       _ref.read(trafficsProvider.notifier).clear();
@@ -146,7 +157,24 @@ class AppController {
     }
   }
 
+  HostTraffic hostTraffic = HostTraffic();
+  bool _sampling = false;
+
+  Future<void> _sampleHosts() async {
+    if (_sampling || !globalState.isStart) return;
+    _sampling = true;
+    final session = hostTraffic;
+    try {
+      session.sample(await clashCore.getConnections());
+    } catch (_) {
+      // A missing snapshot must not interrupt the normal traffic monitor.
+    } finally {
+      _sampling = false;
+    }
+  }
+
   updateTraffic() async {
+    unawaited(_sampleHosts());
     final traffic = await clashCore.getTraffic();
     _ref.read(trafficsProvider.notifier).addTraffic(traffic);
     _ref.read(totalTrafficProvider.notifier).value =
@@ -194,9 +222,12 @@ class AppController {
     // Only the edit form can replace a URL. A late background refresh must
     // never bring a deleted subscription back or replace a newer selection.
     final expectedUrl = previousUrl ?? profile.url;
-    Profile? latest() => _ref.read(profilesProvider).where(
+    Profile? latest() => _ref
+        .read(profilesProvider)
+        .where(
           (p) => p.id == profile.id && p.url == expectedUrl,
-        ).firstOrNull;
+        )
+        .firstOrNull;
 
     final before = latest();
     if (before == null) return;
@@ -389,6 +420,14 @@ class AppController {
     _appliedProfileId = profile?.id;
   }
 
+  Future<void> reloadSiteRoutes() => reloadRouting();
+
+  Future<void> reloadRouting() async {
+    if (_ref.read(currentProfileProvider) == null) return;
+    await _applyProfile();
+    if (_appliedProfileId == null) throw StateError('Profile not applied');
+  }
+
   Future _applyProfile() async {
     await clashCore.requestGc();
     await _setupClashConfig();
@@ -510,7 +549,8 @@ class AppController {
         if (message.isNotEmpty || !ready()) return false;
       }
       final live = await clashCore.getProxiesGroups();
-      if (!ready() || live.getGroup('GLOBAL')?.now != proxyName ||
+      if (!ready() ||
+          live.getGroup('GLOBAL')?.now != proxyName ||
           !stillValid(live)) {
         return false;
       }
@@ -526,6 +566,54 @@ class AppController {
     return request;
   }
 
+  Future<bool> _ensureDedicated({String? requested}) {
+    final profileId = _ref.read(currentProfileIdProvider);
+    final target = requested ?? dedicatedTarget(_ref.read(groupsProvider));
+    if (target == null) return Future.value(true);
+    void checkProfile() {
+      if (profileId == null ||
+          profileId != _appliedProfileId ||
+          profileId != _ref.read(currentProfileIdProvider)) {
+        throw StateError('Profile changed');
+      }
+    }
+
+    final request = _selectionQueue.then((_) async {
+      try {
+        checkProfile();
+        final live = await selectDedicatedRoute(
+          target: target,
+          read: clashCore.getProxiesGroups,
+          select: (name, proxy) async {
+            checkProfile();
+            return await clashCore.changeProxy(
+                ChangeProxyParams(groupName: name, proxyName: proxy));
+          },
+        );
+        checkProfile();
+        for (final name in dedicatedSelectors) {
+          updateCurrentSelectedMap(name, target);
+        }
+        ++_groupsVersion;
+        _groupsProfileId = profileId;
+        _ref.read(groupsProvider.notifier).value = live;
+        detectionState.invalidateRoute();
+        if (globalState.isStart &&
+            _ref.read(appSettingProvider).closeConnections) {
+          await clashCore.closeConnections();
+        }
+        addCheckIpNumDebounce();
+        return true;
+      } catch (_) {
+        await updateGroups();
+        globalState.showNotifier('未能锁定独享 IP，请刷新订阅后重试');
+        return false;
+      }
+    });
+    _selectionQueue = request.then<void>((_) {});
+    return request;
+  }
+
   Future<void> changeProxy({
     required String groupName,
     required String proxyName,
@@ -533,7 +621,8 @@ class AppController {
     final profileId = _ref.read(currentProfileIdProvider);
     // Serialize rapid taps instead of dropping changes to unrelated groups.
     return _selectionQueue = _selectionQueue.then((_) async {
-      if (profileId == null || profileId != _ref.read(currentProfileIdProvider)) {
+      if (profileId == null ||
+          profileId != _ref.read(currentProfileIdProvider)) {
         return;
       }
       final groups = _ref.read(groupsProvider);
@@ -739,6 +828,7 @@ class AppController {
       if (globalState.isStart) await updateStatus(false);
       return;
     }
+    if (await vpnPause.restore()) return;
     final status = globalState.isStart == true
         ? true
         : _ref.read(appSettingProvider).autoRun;
@@ -837,13 +927,15 @@ class AppController {
     try {
       // 先删除所有现有的URL订阅（非文件类型的订阅）
       final profiles = globalState.config.profiles;
-      final urlProfiles = profiles.where((profile) => profile.type == ProfileType.url).toList();
-      
+      final urlProfiles =
+          profiles.where((profile) => profile.type == ProfileType.url).toList();
+
       for (final profile in urlProfiles) {
-        commonPrint.log('Removing existing URL profile: ${profile.label ?? profile.id}');
+        commonPrint.log(
+            'Removing existing URL profile: ${profile.label ?? profile.id}');
         deleteProfile(profile.id);
       }
-      
+
       // 然后添加新的订阅
       final profile = await Profile.normal(
         url: url,
@@ -1040,7 +1132,14 @@ class AppController {
         );
   }
 
-  changeMode(Mode mode) {
+  int _modeRequest = 0;
+
+  Future<void> changeMode(Mode mode, {String? dedicated}) async {
+    final request = ++_modeRequest;
+    if (mode == Mode.global && !await _ensureDedicated(requested: dedicated)) {
+      return;
+    }
+    if (request != _modeRequest) return;
     if (_ref.read(patchClashConfigProvider).mode == mode) return;
     _modeChanged = true;
     _ref.read(patchClashConfigProvider.notifier).updateState(

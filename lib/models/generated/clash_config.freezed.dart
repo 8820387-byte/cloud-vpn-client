@@ -2157,10 +2157,10 @@ class _$DnsImpl implements _Dns {
       @JsonKey(name: "prefer-h3") this.preferH3 = false,
       @JsonKey(name: "use-hosts") this.useHosts = true,
       @JsonKey(name: "use-system-hosts") this.useSystemHosts = true,
-      @JsonKey(name: "respect-rules") this.respectRules = false,
+      @JsonKey(name: "respect-rules") this.respectRules = true,
       this.ipv6 = false,
       @JsonKey(name: "default-nameserver")
-      final List<String> defaultNameserver = const ["223.5.5.5"],
+      final List<String> defaultNameserver = const ["1.1.1.1", "8.8.8.8"],
       @JsonKey(name: "enhanced-mode") this.enhancedMode = DnsMode.fakeIp,
       @JsonKey(name: "fake-ip-range") this.fakeIpRange = "198.18.0.1/16",
       @JsonKey(name: "fake-ip-filter") final List<String> fakeIpFilter = const [
@@ -2168,19 +2168,15 @@ class _$DnsImpl implements _Dns {
         "localhost.ptlogin2.qq.com"
       ],
       @JsonKey(name: "nameserver-policy")
-      final Map<String, String> nameserverPolicy = const {
-        "www.baidu.com": "114.114.114.114",
-        "+.internal.crop.com": "10.0.0.1",
-        "geosite:cn": "https://doh.pub/dns-query"
-      },
+      final Map<String, String> nameserverPolicy = const <String, String>{},
       final List<String> nameserver = const [
-        "https://doh.pub/dns-query",
-        "https://dns.alidns.com/dns-query"
+        "https://1.1.1.1/dns-query",
+        "https://8.8.8.8/dns-query"
       ],
       final List<String> fallback = const ["tls://8.8.4.4", "tls://1.1.1.1"],
       @JsonKey(name: "proxy-server-nameserver")
       final List<String> proxyServerNameserver = const [
-        "https://doh.pub/dns-query"
+        "https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query"
       ],
       @JsonKey(name: "fallback-filter")
       this.fallbackFilter = const FallbackFilter()})

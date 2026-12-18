@@ -80,8 +80,12 @@ class FlClashVpnService : VpnService(), BaseServiceInterface {
                     } else {
                         addRoute("::", 0)
                     }
+                } else {
+                    // Route IPv6 into the TUN even when the core disables IPv6.
+                    addRoute("::", 0)
+                    addAddress("fdfe:dcba:9876::1", 126)
                 }
-            }catch (_:Exception){
+            } catch (_: Exception) {
                 Log.d(
                     "addAddress6",
                     "IPv6 is not supported."

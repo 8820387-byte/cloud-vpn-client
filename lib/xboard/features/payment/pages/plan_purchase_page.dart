@@ -1,3 +1,4 @@
+import 'package:fl_clash/xboard/features/shared/widgets/cloud_design.dart';
 import 'package:fl_clash/xboard/features/auth/providers/xboard_user_provider.dart';
 import 'package:fl_clash/xboard/sdk/xboard_sdk.dart';
 import 'package:flutter/material.dart';
@@ -287,147 +288,162 @@ class _PlanPurchasePageState extends ConsumerState<PlanPurchasePage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = cloudTheme(Theme.of(context));
     final pending = _pending;
     final canResume = pending != null &&
         pending.planId == widget.plan.id &&
         _options.any((opt) => opt.period == checkoutPeriod(pending.period));
     final amount = _order?.totalAmount;
     final canPay = _order?.status == 0 && amount != null;
-    return PopScope(
-      canPop: !_busy,
-      child: Scaffold(
-        appBar: AppBar(title: Text(_hasOrder ? '核对订单' : '购买套餐')),
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Center(
-                child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(widget.plan.name, style: theme.textTheme.titleLarge),
-                    const SizedBox(height: 6),
-                    Text(
-                        '${widget.plan.trafficText}  ·  ${formatSpeed(widget.plan.speedLimit)}',
-                        style: TextStyle(
-                            color: theme.colorScheme.onSurfaceVariant)),
-                    const SizedBox(height: 14),
-                    if (_busy) const LinearProgressIndicator(),
-                    if (_message != null)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(_message!,
-                            style: TextStyle(color: theme.colorScheme.error)),
-                      ),
-                    if (!_hasOrder && pending != null) ...[
-                      Text('已有待支付订单  ${pending.orderPlan?.name ?? ''}'),
-                      SelectableText(pending.tradeNo!),
-                      const SizedBox(height: 14),
-                      if (canResume)
-                        FilledButton(
-                            onPressed: _busy ? null : _resume,
-                            child: const Text('继续此订单'))
-                      else
-                        const Text('请在原套餐中完成支付，或确认取消原订单后再购买。'),
-                      TextButton(
-                          onPressed: _busy ? null : _cancelPending,
-                          child: const Text('取消待支付订单')),
-                    ] else if (!_hasOrder) ...[
-                      for (final option in _options)
-                        Card(
-                            child: RadioListTile<PlanOption>(
-                          value: option,
-                          groupValue: _selection,
-                          onChanged: _busy
-                              ? null
-                              : (value) => setState(() {
-                                    _selection = value;
-                                    _couponValid = false;
-                                    _message = null;
-                                  }),
-                          title: Text(option.label),
-                          secondary: Text(_money(option.price),
-                              style: theme.textTheme.titleMedium),
-                        )),
-                      const SizedBox(height: 18),
-                      TextField(
-                        controller: _coupon,
-                        enabled: !_busy,
-                        onChanged: (_) => setState(() {
-                          _couponValid = false;
-                          _message = null;
-                        }),
-                        decoration: InputDecoration(
-                          labelText: '优惠码（选填）',
-                          border: const OutlineInputBorder(),
-                          suffixIcon: TextButton(
-                            onPressed: _busy || _coupon.text.trim().isEmpty
-                                ? null
-                                : _verifyCoupon,
-                            child: Text(_couponValid ? '已验证' : '验证'),
+    return Theme(
+        data: theme,
+        child: PopScope(
+          canPop: !_busy,
+          child: Scaffold(
+            appBar: AppBar(title: Text(_hasOrder ? '核对订单' : '购买套餐')),
+            body: SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Center(
+                    child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        CloudHorizon(
+                            title: widget.plan.name,
+                            subtitle:
+                                '${widget.plan.trafficText}  ·  ${formatSpeed(widget.plan.speedLimit)}',
+                            icon: Icons.shopping_bag_outlined),
+                        const SizedBox(height: 20),
+                        if (_busy) const LinearProgressIndicator(),
+                        if (_message != null)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Text(_message!,
+                                style:
+                                    TextStyle(color: theme.colorScheme.error)),
                           ),
-                        ),
-                      ),
-                      if (_balance != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 14),
-                          child: Text('账户余额  ${_money(_balance!)}'),
-                        ),
-                      const SizedBox(height: 16),
-                      const Text('请核对套餐和周期。提交后可查看优惠及余额抵扣后的应付金额。'),
-                      const SizedBox(height: 14),
-                      FilledButton(
-                        onPressed: _busy || _selection == null ? null : _create,
-                        child: const Text('确认创建订单'),
-                      ),
-                    ] else ...[
-                      Text('周期  ${_selection!.label}'),
-                      SelectableText('订单号  $_tradeNo',
-                          style: theme.textTheme.bodySmall),
-                      if (canPay) ...[
-                        const SizedBox(height: 16),
-                        Text('订单应付  ${_money(orderYuan(amount))}',
-                            style: theme.textTheme.titleLarge),
-                        if (amount > 0) ...[
-                          const SizedBox(height: 12),
-                          Text('选择支付方式', style: theme.textTheme.titleMedium),
-                          if (_methods.isEmpty) const Text('暂无可用支付方式，请刷新重试。'),
-                          for (final method in _methods)
+                        if (!_hasOrder && pending != null) ...[
+                          Text('已有待支付订单  ${pending.orderPlan?.name ?? ''}'),
+                          SelectableText(pending.tradeNo!),
+                          const SizedBox(height: 14),
+                          if (canResume)
+                            FilledButton(
+                                onPressed: _busy ? null : _resume,
+                                child: const Text('继续此订单'))
+                          else
+                            const Text('请在原套餐中完成支付，或确认取消原订单后再购买。'),
+                          TextButton(
+                              onPressed: _busy ? null : _cancelPending,
+                              child: const Text('取消待支付订单')),
+                        ] else if (!_hasOrder) ...[
+                          const Text('选择购买选项',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w600, fontSize: 16)),
+                          const SizedBox(height: 10),
+                          for (final option in _options)
                             Card(
-                                child: RadioListTile<PaymentMethodData>(
-                              value: method,
-                              groupValue: _method,
-                              onChanged: _busy
-                                  ? null
-                                  : (value) => setState(() => _method = value),
-                              title: Text(method.name),
-                              subtitle: method.feePercent > 0
-                                  ? Text('手续费 ${method.feePercent}%')
-                                  : null,
-                            )),
+                                margin: const EdgeInsets.only(bottom: 9),
+                                color: option == _selection
+                                    ? theme.colorScheme.primaryContainer
+                                    : theme.colorScheme.surfaceContainerLow,
+                                child: RadioListTile<PlanOption>(
+                                  value: option,
+                                  groupValue: _selection,
+                                  onChanged: _busy
+                                      ? null
+                                      : (value) => setState(() {
+                                            _selection = value;
+                                            _couponValid = false;
+                                            _message = null;
+                                          }),
+                                  title: Text(option.label),
+                                  secondary: Text(_money(option.price),
+                                      style: theme.textTheme.titleMedium),
+                                )),
+                          const SizedBox(height: 18),
+                          TextField(
+                            controller: _coupon,
+                            enabled: !_busy,
+                            onChanged: (_) => setState(() {
+                              _couponValid = false;
+                              _message = null;
+                            }),
+                            decoration: InputDecoration(
+                              labelText: '优惠码（选填）',
+                              border: const OutlineInputBorder(),
+                              suffixIcon: TextButton(
+                                onPressed: _busy || _coupon.text.trim().isEmpty
+                                    ? null
+                                    : _verifyCoupon,
+                                child: Text(_couponValid ? '已验证' : '验证'),
+                              ),
+                            ),
+                          ),
+                          if (_balance != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 14),
+                              child: Text('账户余额  ${_money(_balance!)}'),
+                            ),
+                          const SizedBox(height: 16),
+                          const Text('请核对套餐和周期。提交后可查看优惠及余额抵扣后的应付金额。'),
+                          const SizedBox(height: 14),
+                          FilledButton(
+                            onPressed:
+                                _busy || _selection == null ? null : _create,
+                            child: const Text('确认创建订单'),
+                          ),
+                        ] else ...[
+                          Text('周期  ${_selection!.label}'),
+                          SelectableText('订单号  $_tradeNo',
+                              style: theme.textTheme.bodySmall),
+                          if (canPay) ...[
+                            const SizedBox(height: 16),
+                            Text('订单应付  ${_money(orderYuan(amount))}',
+                                style: theme.textTheme.titleLarge),
+                            if (amount > 0) ...[
+                              const SizedBox(height: 12),
+                              Text('选择支付方式',
+                                  style: theme.textTheme.titleMedium),
+                              if (_methods.isEmpty)
+                                const Text('暂无可用支付方式，请刷新重试。'),
+                              for (final method in _methods)
+                                Card(
+                                    child: RadioListTile<PaymentMethodData>(
+                                  value: method,
+                                  groupValue: _method,
+                                  onChanged: _busy
+                                      ? null
+                                      : (value) =>
+                                          setState(() => _method = value),
+                                  title: Text(method.name),
+                                  subtitle: method.feePercent > 0
+                                      ? Text('手续费 ${method.feePercent}%')
+                                      : null,
+                                )),
+                            ],
+                            const SizedBox(height: 14),
+                            FilledButton(
+                              onPressed:
+                                  _busy || (amount > 0 && _method == null)
+                                      ? null
+                                      : _pay,
+                              child: Text(amount == 0 ? '确认开通' : '确认并获取支付码'),
+                            ),
+                            TextButton(
+                                onPressed: _busy ? null : _cancelPending,
+                                child: const Text('取消该订单')),
+                          ],
+                          OutlinedButton(
+                              onPressed: _busy ? null : _resume,
+                              child: const Text('刷新订单状态')),
                         ],
-                        const SizedBox(height: 14),
-                        FilledButton(
-                          onPressed: _busy || (amount > 0 && _method == null)
-                              ? null
-                              : _pay,
-                          child: Text(amount == 0 ? '确认开通' : '确认并获取支付码'),
-                        ),
-                        TextButton(
-                            onPressed: _busy ? null : _cancelPending,
-                            child: const Text('取消该订单')),
-                      ],
-                      OutlinedButton(
-                          onPressed: _busy ? null : _resume,
-                          child: const Text('刷新订单状态')),
-                    ],
-                  ]),
-            )),
+                      ]),
+                )),
+              ),
+            ),
           ),
-        ),
-      ),
-    );
+        ));
   }
 }

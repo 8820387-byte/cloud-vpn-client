@@ -1,3 +1,4 @@
+import 'package:fl_clash/xboard/features/shared/widgets/cloud_design.dart';
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
@@ -11,11 +12,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 String _pageTitle(PageLabel label) => switch (label) {
-  PageLabel.xboard => '首页',
-  PageLabel.s5 => 'S5 独享',
-  PageLabel.onlineSupport => '在线客服',
-  _ => Intl.message(label.name),
-};
+      PageLabel.xboard => '连接',
+      PageLabel.plans => '商店',
+      PageLabel.invite => '我的',
+      PageLabel.s5 => 'S5 独享',
+      PageLabel.onlineSupport => '在线客服',
+      _ => Intl.message(label.name),
+    };
 
 typedef OnSelected = void Function(int index);
 
@@ -40,17 +43,20 @@ class HomePage extends StatelessWidget {
             navigationItems: navigationItems,
             currentIndex: currentIndex,
           );
-          final bottomNavigationBar = viewMode == ViewMode.mobile ? navigationBar : null;
+          final bottomNavigationBar =
+              viewMode == ViewMode.mobile ? navigationBar : null;
           final sideNavigationBar =
               viewMode != ViewMode.mobile ? navigationBar : null;
-          return CommonScaffold(
-            key: globalState.homeScaffoldKey,
-            title: _pageTitle(pageLabel),
-            sideNavigationBar: sideNavigationBar,
-            body: child!,
-            bottomNavigationBar: bottomNavigationBar,
-            leadingWidth: pageLabel == PageLabel.xboard ? 100 : null,
-          );
+          return Theme(
+              data: cloudTheme(Theme.of(context)),
+              child: CommonScaffold(
+                key: globalState.homeScaffoldKey,
+                title: _pageTitle(pageLabel),
+                sideNavigationBar: sideNavigationBar,
+                body: child!,
+                bottomNavigationBar: bottomNavigationBar,
+                leadingWidth: pageLabel == PageLabel.xboard ? 134 : null,
+              ));
         },
         child: _HomePageView(),
       ),
@@ -89,9 +95,10 @@ class _HomePageViewState extends ConsumerState<_HomePageView> {
 
   int get _pageIndex {
     final navigationItems = ref.read(currentNavigationsStateProvider).value;
-    return navigationItems.indexWhere(
+    final index = navigationItems.indexWhere(
       (item) => item.label == globalState.appState.pageLabel,
     );
+    return index < 0 ? 0 : index;
   }
 
   _toPage(PageLabel pageLabel, [bool ignoreAnimateTo = false]) async {
@@ -172,12 +179,18 @@ class CommonNavigationBar extends ConsumerWidget {
   Widget build(BuildContext context, ref) {
     if (viewMode == ViewMode.mobile) {
       return NavigationBarTheme(
-        data: _NavigationBarDefaultsM3(context),
+        data: Theme.of(context).navigationBarTheme,
         child: NavigationBar(
           destinations: navigationItems
               .map(
                 (e) => NavigationDestination(
-                  icon: e.icon,
+                  icon: switch (e.label) {
+                    PageLabel.xboard => const Icon(Icons.waves_rounded),
+                    PageLabel.plans => const Icon(Icons.shopping_bag_outlined),
+                    PageLabel.invite =>
+                      const Icon(Icons.person_outline_rounded),
+                    _ => e.icon
+                  },
                   label: _pageTitle(e.label),
                 ),
               )
@@ -258,62 +271,6 @@ class CommonNavigationBar extends ConsumerWidget {
         ],
       ),
     );
-  }
-}
-
-class _NavigationBarDefaultsM3 extends NavigationBarThemeData {
-  _NavigationBarDefaultsM3(this.context)
-      : super(
-          height: 60.0,
-          elevation: 3.0,
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        );
-
-  final BuildContext context;
-  late final ColorScheme _colors = Theme.of(context).colorScheme;
-  late final TextTheme _textTheme = Theme.of(context).textTheme;
-
-  @override
-  Color? get backgroundColor => _colors.surfaceContainer;
-
-  @override
-  Color? get shadowColor => Colors.transparent;
-
-  @override
-  Color? get surfaceTintColor => Colors.transparent;
-
-  @override
-  WidgetStateProperty<IconThemeData?>? get iconTheme {
-    return WidgetStateProperty.resolveWith((Set<WidgetState> states) {
-      return IconThemeData(
-        size: 24.0,
-        color: states.contains(WidgetState.disabled)
-            ? _colors.onSurfaceVariant.opacity38
-            : states.contains(WidgetState.selected)
-                ? _colors.onSecondaryContainer
-                : _colors.onSurfaceVariant,
-      );
-    });
-  }
-
-  @override
-  Color? get indicatorColor => _colors.secondaryContainer;
-
-  @override
-  ShapeBorder? get indicatorShape => const StadiumBorder();
-
-  @override
-  WidgetStateProperty<TextStyle?>? get labelTextStyle {
-    return WidgetStateProperty.resolveWith((Set<WidgetState> states) {
-      final TextStyle style = _textTheme.labelMedium!;
-      return style.apply(
-          overflow: TextOverflow.ellipsis,
-          color: states.contains(WidgetState.disabled)
-              ? _colors.onSurfaceVariant.opacity38
-              : states.contains(WidgetState.selected)
-                  ? _colors.onSurface
-                  : _colors.onSurfaceVariant);
-    });
   }
 }
 

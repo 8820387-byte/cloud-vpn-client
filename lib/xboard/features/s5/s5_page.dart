@@ -1,8 +1,11 @@
+import 'package:fl_clash/xboard/features/shared/widgets/cloud_design.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../payment/widgets/checkout_code.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../auth/providers/xboard_user_provider.dart';
+import '../payment/widgets/alipay_checkout.dart';
 import '../online_support/pages/online_support_page.dart';
 import 's5_models.dart';
 import 's5_guard_panel.dart';
@@ -128,10 +131,13 @@ class _S5PageState extends State<S5Page> {
                         label: const Text('联系客服 · 咨询开通或续费'))),
               ]),
         ));
-    if (widget.embedded) return content;
-    return Scaffold(
-        appBar: AppBar(title: const Text('S5 独享代理')),
-        body: SafeArea(child: content));
+    final theme = cloudTheme(Theme.of(context));
+    if (widget.embedded) return Theme(data: theme, child: content);
+    return Theme(
+        data: theme,
+        child: Scaffold(
+            appBar: AppBar(title: const Text('S5 独享代理')),
+            body: SafeArea(child: content)));
   }
 
   Widget _title(String text) => Text(text,
@@ -142,7 +148,7 @@ class _S5PageState extends State<S5Page> {
   Widget _box(List<Widget> children) => Card(
       margin: EdgeInsets.zero,
       child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(16),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (final x in children)
@@ -164,9 +170,13 @@ class _S5PageState extends State<S5Page> {
         const SizedBox(height: 16),
       ],
       _box([
-        _title('独享住宅 IP'),
-        const Text('独立出口，不限流量。可在「我的独享」复制专属 S5 地址。大陆使用需搭配中转或流量套餐。'),
-        const Text('地区（美国、日本随机分配城市）'),
+        const CloudHorizon(
+            title: '独享住宅 IP',
+            subtitle: '独立出口 · 不限流量',
+            icon: Icons.fingerprint_rounded),
+        const Text('在「我的独享」复制专属 S5 地址。大陆使用需搭配中转或流量套餐。'),
+        const Text('地区（美国、日本随机分配城市）',
+            style: TextStyle(fontWeight: FontWeight.w600)),
         Wrap(spacing: 8, runSpacing: 6, children: [
           for (final key in regionPrices.keys)
             ChoiceChip(
@@ -186,7 +196,7 @@ class _S5PageState extends State<S5Page> {
                       subject: 'S5 独享代理地区定制',
                       messageHint: '请填写希望开通的地区、带宽和使用时长。',
                     )),
-        const Text('带宽'),
+        const Text('带宽', style: TextStyle(fontWeight: FontWeight.w600)),
         Wrap(spacing: 8, runSpacing: 6, children: [
           for (final t in s5Tiers.entries)
             ChoiceChip(
@@ -265,7 +275,7 @@ class _S5PageState extends State<S5Page> {
           region: region, months: months, tier: tier, note: note.text);
       if (!mounted) return;
       setState(() => checkout = response);
-      await _showPayment();
+      await _showPayment(autoOpen: true);
     } catch (e) {
       if (mounted) {
         setState(() => error = e is S5Error ? e.message : '服务暂不可用，请先核对订单状态。');
@@ -275,37 +285,56 @@ class _S5PageState extends State<S5Page> {
     }
   }
 
-  Future<void> _showPayment() async {
+  Future<void> _showPayment({bool autoOpen = false}) async {
     final order = checkout;
     if (order == null) return;
     final result = await showDialog<String>(
         context: context,
-        builder: (_) => _PaymentDialog(api: api, order: order));
+        builder: (_) =>
+            _PaymentDialog(api: api, order: order, autoOpen: autoOpen));
     if (!mounted || result == null) return;
     setState(() => checkout = null);
     if (result == 'paid') {
       refresh();
+      unawaited(ProviderScope.containerOf(context, listen: false)
+          .read(xboardUserProvider.notifier)
+          .refreshSubscriptionInfoAfterPayment());
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('支付已确认，开通后请刷新订阅。')));
+          .showSnackBar(const SnackBar(content: Text('支付已确认，已请求刷新订阅。')));
     }
   }
 }
 
 class _PaymentDialog extends StatefulWidget {
-  const _PaymentDialog({required this.api, required this.order});
+  const _PaymentDialog(
+      {required this.api, required this.order, required this.autoOpen});
+  final bool autoOpen;
   final S5Service api;
   final Map order;
   @override
   State<_PaymentDialog> createState() => _PaymentDialogState();
 }
 
-class _PaymentDialogState extends State<_PaymentDialog> {
+class _PaymentDialogState extends State<_PaymentDialog>
+    with WidgetsBindingObserver {
+  bool recheck = false;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    if (busy) {
+      recheck = true;
+    } else {
+      check();
+    }
+  }
+
   Timer? timer;
   bool busy = false;
   String hint = '等待支付，付款后将自动更新状态';
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     timer = Timer.periodic(const Duration(seconds: 4), (t) {
       if (t.tick > 150) {
         t.cancel();
@@ -317,6 +346,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     timer?.cancel();
     super.dispose();
   }
@@ -343,6 +373,10 @@ class _PaymentDialogState extends State<_PaymentDialog> {
       if (mounted) setState(() => hint = '暂未查到支付结果，请稍后重试。');
     } finally {
       busy = false;
+      if (recheck && mounted && ModalRoute.of(context)?.isCurrent == true) {
+        recheck = false;
+        check();
+      }
     }
   }
 
@@ -358,7 +392,9 @@ class _PaymentDialogState extends State<_PaymentDialog> {
         Text('应付 ¥${order['exact_amount'] ?? order['amount']}',
             style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 12),
-        CheckoutCode(
+        AlipayCheckout(
+            key: ValueKey((order['qr_text'], order['pay_url'])),
+            autoOpen: widget.autoOpen,
             qrText: order['qr_text']?.toString(),
             qrImage: order['qr_img']?.toString(),
             payUrl: order['pay_url']?.toString()),

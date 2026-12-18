@@ -136,7 +136,7 @@ _$VpnPropsImpl _$$VpnPropsImplFromJson(Map<String, dynamic> json) =>
       enable: json['enable'] as bool? ?? true,
       systemProxy: json['systemProxy'] as bool? ?? true,
       ipv6: json['ipv6'] as bool? ?? false,
-      allowBypass: json['allowBypass'] as bool? ?? true,
+      allowBypass: json['allowBypass'] as bool? ?? false,
       accessControl: json['accessControl'] == null
           ? defaultAccessControl
           : AccessControl.fromJson(

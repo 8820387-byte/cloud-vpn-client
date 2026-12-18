@@ -245,9 +245,9 @@ class Dns with _$Dns {
     @Default(false) @JsonKey(name: "prefer-h3") bool preferH3,
     @Default(true) @JsonKey(name: "use-hosts") bool useHosts,
     @Default(true) @JsonKey(name: "use-system-hosts") bool useSystemHosts,
-    @Default(false) @JsonKey(name: "respect-rules") bool respectRules,
+    @Default(true) @JsonKey(name: "respect-rules") bool respectRules,
     @Default(false) bool ipv6,
-    @Default(["223.5.5.5"])
+    @Default(["1.1.1.1", "8.8.8.8"])
     @JsonKey(name: "default-nameserver")
     List<String> defaultNameserver,
     @Default(DnsMode.fakeIp)
@@ -262,16 +262,12 @@ class Dns with _$Dns {
     ])
     @JsonKey(name: "fake-ip-filter")
     List<String> fakeIpFilter,
-    @Default({
-      "www.baidu.com": "114.114.114.114",
-      "+.internal.crop.com": "10.0.0.1",
-      "geosite:cn": "https://doh.pub/dns-query"
-    })
+    @Default(<String, String>{})
     @JsonKey(name: "nameserver-policy")
     Map<String, String> nameserverPolicy,
     @Default([
-      "https://doh.pub/dns-query",
-      "https://dns.alidns.com/dns-query",
+      "https://1.1.1.1/dns-query",
+      "https://8.8.8.8/dns-query",
     ])
     List<String> nameserver,
     @Default([
@@ -280,7 +276,7 @@ class Dns with _$Dns {
     ])
     List<String> fallback,
     @Default([
-      "https://doh.pub/dns-query",
+      "https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query",
     ])
     @JsonKey(name: "proxy-server-nameserver")
     List<String> proxyServerNameserver,

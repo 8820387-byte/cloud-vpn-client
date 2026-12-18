@@ -16,8 +16,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' show dirname, join;
 
-import 'backup_and_recovery.dart';
-import 'developer.dart';
 import 'theme.dart';
 
 class ToolsView extends ConsumerStatefulWidget {
@@ -57,12 +55,11 @@ class _ToolboxViewState extends ConsumerState<ToolsView> {
     );
   }
 
-  List<Widget> _getOtherList(bool enableDeveloperMode) {
+  List<Widget> _getOtherList() {
     return generateSection(
       title: appLocalizations.other,
       items: [
         _DisclaimerItem(),
-        if (enableDeveloperMode) _DeveloperItem(),
         _InfoItem(),
       ],
     );
@@ -74,7 +71,6 @@ class _ToolboxViewState extends ConsumerState<ToolsView> {
       items: [
         _LocaleItem(),
         _ThemeItem(),
-        _BackupItem(),
         if (system.isDesktop) _HotkeyItem(),
         if (Platform.isWindows) _LoopbackItem(),
         if (Platform.isAndroid) _AccessItem(),
@@ -86,11 +82,6 @@ class _ToolboxViewState extends ConsumerState<ToolsView> {
 
   @override
   Widget build(BuildContext context) {
-    final vm2 = ref.watch(
-      appSettingProvider.select(
-        (state) => VM2(a: state.locale, b: state.developerMode),
-      ),
-    );
     final items = [
       Consumer(
         builder: (_, ref, __) {
@@ -107,7 +98,7 @@ class _ToolboxViewState extends ConsumerState<ToolsView> {
         },
       ),
       ..._getSettingList(),
-      ..._getOtherList(vm2.b),
+      ..._getOtherList(),
     ];
     return ListView.builder(
       itemCount: items.length,
@@ -162,23 +153,6 @@ class _ThemeItem extends StatelessWidget {
       delegate: OpenDelegate(
         title: appLocalizations.theme,
         widget: const ThemeView(),
-      ),
-    );
-  }
-}
-
-class _BackupItem extends StatelessWidget {
-  const _BackupItem();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListItem.open(
-      leading: const Icon(Icons.cloud_sync),
-      title: Text(appLocalizations.backupAndRecovery),
-      subtitle: Text(appLocalizations.backupAndRecoveryDesc),
-      delegate: OpenDelegate(
-        title: appLocalizations.backupAndRecovery,
-        widget: const BackupAndRecovery(),
       ),
     );
   }
@@ -306,18 +280,3 @@ class _InfoItem extends StatelessWidget {
   }
 }
 
-class _DeveloperItem extends StatelessWidget {
-  const _DeveloperItem();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListItem.open(
-      leading: const Icon(Icons.developer_board),
-      title: Text(appLocalizations.developerMode),
-      delegate: OpenDelegate(
-        title: appLocalizations.developerMode,
-        widget: const DeveloperView(),
-      ),
-    );
-  }
-}
