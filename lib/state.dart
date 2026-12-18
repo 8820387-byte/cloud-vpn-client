@@ -23,6 +23,7 @@ import 'common/mac_updates.dart';
 import 'common/site_routes.dart';
 import 'common/network_protection.dart';
 import 'common/tcp_fallback.dart';
+import 'common/protection_stats.dart';
 import 'xboard/features/update_check/services/upgrade_review.dart';
 import 'controller.dart';
 import 'models/models.dart';
@@ -442,7 +443,8 @@ class GlobalState {
       }
     }
     final routes = await SiteRoutes.load();
-    rawConfig["rule"] = [...routes.rules, ...rules];
+    await ProtectionStats.init();
+    rawConfig["rule"] = [...routes.rules, ...ProtectionStats.rules, ...rules];
     return rawConfig;
   }
 

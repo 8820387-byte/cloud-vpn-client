@@ -51,6 +51,7 @@ import java.util.zip.ZipFile
 class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware {
 
     private var activityRef: WeakReference<Activity>? = null
+    private val wifiTrust = WifiTrust()
 
     private lateinit var channel: MethodChannel
 
@@ -189,6 +190,8 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                 GlobalState.getCurrentVPNPlugin()?.protectionState() ?: "unknown"
             )
             "needsWifiLogin" -> result.success(needsWifiLogin())
+            "wifiFingerprint" -> result.success(wifiTrust.identify(activityRef?.get()))
+            "requestWifiAccess" -> wifiTrust.request(activityRef?.get(), result)
             "openWifiSettings" -> result.success(openNetworkSettings(true))
             "openVpnSettings" -> result.success(openNetworkSettings(false))
             "moveTaskToBack" -> {
@@ -663,6 +666,7 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
     }
 
     override fun onDetachedFromActivity() {
+        wifiTrust.finish(null)
         vpnCallBack?.invoke(false)
         vpnCallBack = null
         channel.invokeMethod("exit", null)
@@ -685,6 +689,10 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         permissions: Array<String>,
         grantResults: IntArray
     ): Boolean {
+        if (requestCode == 1003) {
+            wifiTrust.finish(activityRef?.get())
+            return true
+        }
         if (requestCode == NOTIFICATION_PERMISSION_REQUEST_CODE) {
             isBlockNotification = true
         }

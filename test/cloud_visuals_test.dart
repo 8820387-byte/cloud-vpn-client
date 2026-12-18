@@ -221,13 +221,16 @@ void main() {
           SingleChildScrollView(
               child: CloudAccountMenu(
                   email: 'very-long-address-for-layout-testing@example.invalid',
-                  actions: List.generate(4, (i) => () => selected = i))),
+                  actions: List.generate(5, (i) => () => selected = i))),
           night: night,
           scale: 1.4));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('高级网络设置'));
       await tester.tap(find.text('高级网络设置'));
       expect(selected, 3);
+      await tester.ensureVisible(find.text('登录设备'));
+      await tester.tap(find.text('登录设备'));
+      expect(selected, 4);
       expect(tester.takeException(), isNull);
     }
   });

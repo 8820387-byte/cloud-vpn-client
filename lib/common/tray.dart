@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:fl_clash/common/utils.dart';
+import 'package:fl_clash/common/vpn_pause.dart';
 import 'package:fl_clash/common/mac_updates.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -68,6 +69,43 @@ class Tray {
       checked: false,
     );
     menuItems.add(startMenuItem);
+    if (trayState.isStart) {
+      menuItems.add(MenuItem(
+        label: '复制出口 IP',
+        onClick: (_) async {
+          final result = detectionState.state.value;
+          final ip = result.ipInfo?.ip ?? '';
+          if (!globalState.isStart ||
+              result.isLoading ||
+              result.isTesting ||
+              InternetAddress.tryParse(ip) == null) {
+            if (globalState.isStart) detectionState.startCheck();
+            globalState.showNotifier('出口正在检查，请稍后再复制。');
+            return;
+          }
+          await Clipboard.setData(ClipboardData(text: ip));
+          globalState.showNotifier('出口 IP 已复制');
+        },
+      ));
+      menuItems.add(MenuItem.submenu(
+        label: '暂停连接',
+        submenu: Menu(items: [
+          for (final minutes in [5, 15, 30])
+            MenuItem(
+                label: '$minutes 分钟',
+                onClick: (_) async {
+                  await switchConnection(null,
+                      pause: Duration(minutes: minutes));
+                }),
+        ]),
+      ));
+    } else if (vpnPause.value != null) {
+      menuItems.add(MenuItem(
+          label: '立即恢复连接',
+          onClick: (_) async {
+            await switchConnection(null, resume: true);
+          }));
+    }
     menuItems.add(MenuItem.separator());
     for (final mode in Mode.values) {
       menuItems.add(

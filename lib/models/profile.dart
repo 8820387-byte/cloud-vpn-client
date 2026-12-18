@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:fl_clash/clash/core.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/private_profile.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
@@ -168,6 +169,14 @@ extension ProfileExtension on Profile {
   }
 
   Future<Profile> update({bool Function()? canWrite}) async {
+    final credential = privateProfileEnabled ? profileCredential(url) : null;
+    if (credential != null) {
+      final profile = await fetchPrivateProfile(credential);
+      return copyWith(
+        label: label ?? 'Cloud',
+        subscriptionInfo: SubscriptionInfo.formHString(profile.usage),
+      ).saveFile(profile.data, canWrite: canWrite);
+    }
     final response = await request.getFileResponseForUrl(url);
     final disposition = response.headers.value("content-disposition");
     final userinfo = response.headers.value('subscription-userinfo');
@@ -183,9 +192,8 @@ extension ProfileExtension on Profile {
       throw message;
     }
     if (canWrite != null && !canWrite()) return this;
-    final file = await getFile();
-    if (canWrite != null && !canWrite()) return this;
-    await file.writeAsBytes(bytes);
+    final file = File(await appPath.getProfilePath(id));
+    if (!await replaceProfile(file, bytes, canWrite)) return this;
     return copyWith(lastUpdateDate: DateTime.now());
   }
 
@@ -194,8 +202,8 @@ extension ProfileExtension on Profile {
     if (message.isNotEmpty) {
       throw message;
     }
-    final file = await getFile();
-    await file.writeAsString(value);
+    final file = File(await appPath.getProfilePath(id));
+    await replaceProfile(file, Uint8List.fromList(utf8.encode(value)), null);
     return copyWith(lastUpdateDate: DateTime.now());
   }
 }

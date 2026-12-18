@@ -27,6 +27,13 @@ class FlClashTileService : TileService() {
                 RunState.PENDING -> Tile.STATE_UNAVAILABLE
                 RunState.STOP -> Tile.STATE_INACTIVE
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                qsTile.subtitle = when (runState) {
+                    RunState.START -> "已连接"
+                    RunState.PENDING -> "连接中"
+                    RunState.STOP -> "未连接"
+                }
+            }
             qsTile.updateTile()
         }
     }
@@ -68,6 +75,11 @@ class FlClashTileService : TileService() {
         super.onClick()
         activityTransfer()
         GlobalState.handleToggle()
+    }
+
+    override fun onStopListening() {
+        GlobalState.runState.removeObserver(observer)
+        super.onStopListening()
     }
 
     override fun onDestroy() {

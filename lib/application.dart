@@ -6,6 +6,8 @@ import 'package:fl_clash/clash/clash.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mac_updates.dart';
 import 'package:fl_clash/common/network_protection.dart';
+import 'package:fl_clash/common/trusted_wifi.dart';
+import 'package:fl_clash/common/lan_share.dart';
 import 'package:fl_clash/common/vpn_pause.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/manager/hotkey_manager.dart';
@@ -43,10 +45,14 @@ class ApplicationState extends ConsumerState<Application> {
     final next = results.where((r) => r != ConnectivityResult.vpn &&
         r != ConnectivityResult.none).toSet();
     final offline = next.isEmpty && !results.contains(ConnectivityResult.vpn);
-    if (Platform.isAndroid) portalRefresh.value++;
+    if (Platform.isAndroid) {
+      portalRefresh.value++;
+      TrustedWifi.schedule();
+    }
     globalState.appController.updateLocalIp();
     globalState.appController.addCheckIpNumDebounce();
     if (offline) {
+      LanShare.instance.stop();
       _wasOffline = true;
       _networkDebounce?.cancel();
       _recovery?.cancel();
@@ -59,6 +65,7 @@ class ApplicationState extends ConsumerState<Application> {
         (next.length != previous.length || !next.containsAll(previous)));
     _wasOffline = false;
     if (!moved) return;
+    LanShare.instance.stop();
     _networkDebounce?.cancel();
     _recovery?.cancel();
     final changed = DateTime.now();
@@ -110,6 +117,7 @@ class ApplicationState extends ConsumerState<Application> {
         globalState.appController = AppController(currentContext, ref);
       }
       await globalState.appController.init();
+      TrustedWifi.schedule();
       app?.initShortcuts();
       
       // 使用新的域名服务架构，简化认证检查
@@ -346,6 +354,8 @@ class ApplicationState extends ConsumerState<Application> {
 
   @override
   Future<void> dispose() async {
+    TrustedWifi.cancel();
+    LanShare.instance.stop();
     _networkDebounce?.cancel();
     _recovery?.cancel();
     if (Platform.isMacOS) {

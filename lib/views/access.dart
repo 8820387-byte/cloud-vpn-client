@@ -12,6 +12,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+const appPresets = {
+  'AI 工具': {
+    'com.openai.chatgpt',
+    'com.anthropic.claude',
+    'com.google.android.apps.bard'
+  },
+  '视频': {
+    'com.netflix.mediaclient',
+    'com.google.android.youtube',
+    'com.disney.disneyplus',
+    'com.amazon.avod.thirdpartyclient'
+  },
+  '社交': {
+    'com.instagram.android',
+    'com.twitter.android',
+    'com.facebook.katana',
+    'com.zhiliaoapp.musically',
+    'org.telegram.messenger'
+  },
+};
+
+List<String> mergeAppPreset(Iterable<String> selected,
+        Iterable<String> installed, Set<String> preset) =>
+    {...selected, ...installed.where(preset.contains)}.toList();
+
 class AccessView extends ConsumerStatefulWidget {
   const AccessView({super.key});
 
@@ -192,9 +217,8 @@ class _AccessViewState extends ConsumerState<AccessView> {
     final currentList = accessControl.currentList;
     final packageNameList = packages.map((e) => e.packageName).toList();
     final valueList = currentList.intersection(packageNameList);
-    final describe = accessControlMode == AccessControlMode.acceptSelected
-        ? appLocalizations.accessControlAllowDesc
-        : appLocalizations.accessControlNotAllowDesc;
+    final allow = accessControlMode == AccessControlMode.acceptSelected;
+    final describe = allow ? '仅选中的应用进入 VPN' : '选中的应用绕过 VPN';
     return Column(
       mainAxisSize: MainAxisSize.max,
       children: [
@@ -214,6 +238,66 @@ class _AccessViewState extends ConsumerState<AccessView> {
             ),
           ),
         ),
+        if (accessControl.enable)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SegmentedButton<AccessControlMode>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                          value: AccessControlMode.acceptSelected,
+                          label: Text('仅选中')),
+                      ButtonSegment(
+                          value: AccessControlMode.rejectSelected,
+                          label: Text('排除选中')),
+                    ],
+                    selected: {accessControlMode},
+                    onSelectionChanged: (set) => ref
+                        .read(vpnSettingProvider.notifier)
+                        .updateState(
+                            (s) => s.copyWith.accessControl(mode: set.single)),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                      allow
+                          ? '若要使用住宅 IP，请先选用独享线路并核对出口。更改后请重新连接。'
+                          : '断网锁可能阻止排除的应用联网。更改后请重新连接。',
+                      style: Theme.of(context).textTheme.bodySmall),
+                  Wrap(spacing: 6, children: [
+                    for (final entry in appPresets.entries)
+                      ActionChip(
+                          label: Text('+ ${entry.key}'),
+                          onPressed: () {
+                            final names = mergeAppPreset(
+                                currentList,
+                                state.list.map((e) => e.packageName),
+                                entry.value);
+                            if (names.length == currentList.length) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                      content: Text('没有可新增的已安装应用。')));
+                              return;
+                            }
+                            ref.read(vpnSettingProvider.notifier).updateState(
+                                (s) => allow
+                                    ? s.copyWith
+                                        .accessControl(acceptList: names)
+                                    : s.copyWith
+                                        .accessControl(rejectList: names));
+                            setState(() {
+                              if (allow) {
+                                acceptList = names;
+                              } else {
+                                rejectList = names;
+                              }
+                            });
+                          }),
+                  ]),
+                ]),
+          ),
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 16),
           child: Divider(

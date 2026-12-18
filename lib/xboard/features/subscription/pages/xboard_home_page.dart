@@ -15,6 +15,7 @@ import 'package:fl_clash/xboard/features/shared/shared.dart';
 import 'package:fl_clash/xboard/features/latency/services/auto_latency_service.dart';
 import 'package:fl_clash/xboard/features/subscription/services/subscription_status_checker.dart';
 import '../widgets/ip_passport.dart';
+import '../widgets/quick_controls.dart';
 import '../widgets/network_check.dart';
 import 'package:fl_clash/xboard/features/auth/pages/login_page.dart';
 import 'package:fl_clash/xboard/features/online_support/pages/online_support_page.dart';
@@ -116,7 +117,7 @@ class _XBoardHomePageState extends ConsumerState<XBoardHomePage>
       route: const NodeSelectorBar(),
       modes: const XBoardOutboundMode(),
       passport: const IpPassport(),
-      notice: const NoticeBanner(),
+      notice: const Column(children:[QuickControls(),NoticeBanner()]),
       usage: _buildUsageSection());
 
   Widget _buildUsageSection() {

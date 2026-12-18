@@ -82,9 +82,13 @@ enum ConnectionPhase { starting, stopping, restarting }
 final connectionTransition = ValueNotifier<ConnectionPhase?>(null);
 
 Future<bool> switchConnection(BuildContext? context,
-    {bool reconnect = false, Duration? pause, bool resume = false}) async {
+    {bool reconnect = false,
+    Duration? pause,
+    bool resume = false,
+    bool trustedPause = false}) async {
   if (connectionTransition.value != null) return false;
   final stop = globalState.isStart;
+  if (trustedPause && !stop) return false;
   if ((resume && stop) || (pause != null && !stop)) return false;
   final start = reconnect || !stop;
   connectionTransition.value = reconnect

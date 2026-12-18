@@ -1,5 +1,6 @@
 import 'package:fl_clash/clash/clash.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/protection_stats.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
@@ -84,13 +85,14 @@ class _ClashContainerState extends ConsumerState<ClashManager>
   void onLog(Log log) {
     ref.read(logsProvider.notifier).addLog(log);
     if (log.logLevel == LogLevel.error) {
-      globalState.showNotifier(log.payload);
+      globalState.showNotifier(friendlyNetworkError(log.payload));
     }
     super.onLog(log);
   }
 
   @override
   void onRequest(Connection connection) async {
+    ProtectionStats.observe(connection.metadata.host, connection.chains);
     ref.read(requestsProvider.notifier).addRequest(connection);
     super.onRequest(connection);
   }

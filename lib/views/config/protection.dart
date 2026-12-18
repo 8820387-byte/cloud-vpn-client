@@ -4,13 +4,16 @@ import 'dart:io';
 import 'package:fl_clash/common/network_protection.dart';
 import 'package:fl_clash/common/vpn_pause.dart';
 import 'package:fl_clash/common/tcp_fallback.dart';
+import 'package:fl_clash/common/trusted_wifi.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../access.dart';
 import 'dns.dart';
 import 'network.dart';
+import 'share.dart';
 
 class ProtectionPage extends ConsumerStatefulWidget {
   const ProtectionPage({super.key});
@@ -175,6 +178,21 @@ class _ProtectionPageState extends ConsumerState<ProtectionPage>
                         ))),
                 const SizedBox(height: 12),
                 const EmergencyEntry(),
+                const ShareTile(),
+                if (Platform.isAndroid) const TrustWifiTile(),
+                if (Platform.isAndroid)
+                  ListTile(
+                    leading: const Icon(Icons.apps_rounded),
+                    title: const Text('分应用代理'),
+                    subtitle: const Text('仅代理选中的应用，或排除指定应用'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => Scaffold(
+                                appBar: AppBar(title: const Text('分应用代理')),
+                                body: const SafeArea(child: AccessView())))),
+                  ),
                 ListTile(
                     leading: const Icon(Icons.dns_outlined),
                     title: const Text('DNS 设置'),
@@ -191,6 +209,43 @@ class _ProtectionPageState extends ConsumerState<ProtectionPage>
       )),
     );
   }
+}
+
+class TrustWifiTile extends StatefulWidget {
+  const TrustWifiTile({super.key});
+  @override
+  State<TrustWifiTile> createState() => _TrustWifiTileState();
+}
+
+class _TrustWifiTileState extends State<TrustWifiTile> {
+  bool _busy = false;
+  String? _message;
+  Future<void> _change(bool next) async {
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final ok = await TrustedWifi.pair(next);
+      if (!ok) _message = '请连接已认证的 Wi-Fi，打开定位并允许精确位置。需要 Android 10 或更新版本。';
+    } on Exception {
+      _message = '暂时无法保存网络，请重试。';
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+      future: TrustedWifi.isPaired(),
+      builder: (context, state) => SwitchListTile.adaptive(
+            secondary: const Icon(Icons.wifi_lock_outlined),
+            title: Text(state.data == true ? '信任的 Wi-Fi 已保存' : '信任当前 Wi-Fi'),
+            subtitle: Text(_message ??
+                '识别家中路由器后暂停共享 VPN，离开时恢复。仅在应用运行时生效。独享与断网锁优先。需要位置权限，只在本机保存网络指纹。'),
+            value: state.data == true,
+            onChanged: _busy || !state.hasData ? null : _change,
+          ));
 }
 
 class EmergencyEntry extends ConsumerStatefulWidget {

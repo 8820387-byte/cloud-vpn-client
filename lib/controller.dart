@@ -420,6 +420,12 @@ class AppController {
     _appliedProfileId = profile?.id;
   }
 
+  bool get hasDedicatedRoute {
+    final groups = _ref.read(groupsProvider);
+    return groups.isEmpty || groups.any((g) =>
+        g.name.contains('独享') || g.name.contains('住宅') || g.name.contains('🔒'));
+  }
+
   Future<void> reloadSiteRoutes() => reloadRouting();
 
   Future<void> reloadRouting() async {

@@ -378,6 +378,7 @@ class CloudAccountMenu extends StatelessWidget {
       (Icons.alt_route_rounded, '网站分流'),
       (Icons.headset_mic_outlined, '在线客服'),
       (Icons.tune_rounded, '高级网络设置'),
+      (Icons.devices_rounded, '登录设备'),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

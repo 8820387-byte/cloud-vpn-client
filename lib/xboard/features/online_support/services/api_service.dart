@@ -27,8 +27,6 @@ class CustomerSupportApiService {
     required Map<String, String> headers,
     String? body,
   }) async {
-    XBoardLogger.debug('发起${method.toUpperCase()}请求: $url');
-    XBoardLogger.debug('请求头: $headers');
     
     final uri = Uri.parse(url);
     
@@ -57,7 +55,6 @@ class CustomerSupportApiService {
       final url = '$baseUrl/messages/';
       final requestBody = {'content': content};
 
-      XBoardLogger.debug('OnlineSupportApiService', '发送消息请求详情: URL: $url, Headers: {Content-Type: application/json, Authorization: $token}, Body: ${jsonEncode(requestBody)}');
 
       final response = await _httpClient.post(
         Uri.parse(url),
@@ -68,18 +65,17 @@ class CustomerSupportApiService {
         body: jsonEncode(requestBody),
       );
 
-      XBoardLogger.debug('发送消息响应详情: Status: ${response.statusCode}, Body: ${response.body}', null);
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         XBoardLogger.info('发送消息成功');
         return ChatMessage.fromJson(data);
       } else {
-        XBoardLogger.error('发送消息失败: ${response.statusCode} ${response.body}');
+        XBoardLogger.error('Support request failed (HTTP ${response.statusCode})');
         return null;
       }
     } catch (e) {
-      XBoardLogger.error('发送消息异常', e);
+      XBoardLogger.error('发送消息异常', e.runtimeType);
       return null;
     }
   }
@@ -98,7 +94,6 @@ class CustomerSupportApiService {
 
       final url = '$baseUrl/messages/?limit=$limit&offset=$offset';
       
-      XBoardLogger.debug('获取消息历史请求详情: URL: $url, Token: $token, Headers: {Authorization: $token, Content-Type: application/json}', null);
 
       final headers = {
         'Authorization': token,
@@ -107,7 +102,6 @@ class CustomerSupportApiService {
 
       final response = await _makeRequest('get', url, headers: headers);
 
-      XBoardLogger.debug('获取消息历史响应详情: Status: ${response.statusCode}, Body: ${response.body}', null);
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -124,7 +118,7 @@ class CustomerSupportApiService {
                 final bytes = latin1.encode(content); // 先按Latin-1编码成字节
                 items[i]['content'] = utf8.decode(bytes); // 再按UTF-8解码
               } catch (e) {
-                XBoardLogger.error('编码修复失败', e);
+                XBoardLogger.error('编码修复失败', e.runtimeType);
               }
             }
           }
@@ -133,11 +127,11 @@ class CustomerSupportApiService {
         XBoardLogger.info('获取消息历史成功，共 ${data['items']?.length ?? 0} 条消息');
         return MessageListResponse.fromJson(data);
       } else {
-        XBoardLogger.error('获取消息历史失败: ${response.statusCode} ${response.body}');
+        XBoardLogger.error('Support request failed (HTTP ${response.statusCode})');
         throw Exception(appLocalizations.onlineSupportGetMessagesFailed(response.statusCode));
       }
     } catch (e) {
-      XBoardLogger.error('获取消息历史异常', e);
+      XBoardLogger.error('获取消息历史异常', e.runtimeType);
       rethrow;
     }
   }
@@ -154,7 +148,6 @@ class CustomerSupportApiService {
 
       final url = '$baseUrl/messages/unread';
       
-      XBoardLogger.debug('获取未读消息数请求详情: URL: $url, Headers: {Authorization: $token}', null);
 
       final headers = {
         'Authorization': token,
@@ -163,18 +156,17 @@ class CustomerSupportApiService {
 
       final response = await _makeRequest('get', url, headers: headers);
 
-      XBoardLogger.debug('获取未读消息数响应详情: Status: ${response.statusCode}, Body: ${response.body}', null);
 
       if (response.statusCode == 200) {
         final count = int.tryParse(response.body) ?? 0;
         XBoardLogger.info('获取未读消息数成功: $count');
         return count;
       } else {
-        XBoardLogger.error('获取未读消息数失败: ${response.statusCode} ${response.body}');
+        XBoardLogger.error('Support request failed (HTTP ${response.statusCode})');
         return 0;
       }
     } catch (e) {
-      XBoardLogger.error('获取未读消息数异常', e);
+      XBoardLogger.error('获取未读消息数异常', e.runtimeType);
       return 0;
     }
   }
@@ -194,7 +186,6 @@ class CustomerSupportApiService {
         'message_ids': messageIds,
       };
       
-      XBoardLogger.debug('OnlineSupportApiService', '标记消息已读请求详情: URL: $url, Headers: {Content-Type: application/json, Authorization: $token}, Body: ${jsonEncode(requestBody)}');
 
       final response = await _httpClient.post(
         Uri.parse(url),
@@ -205,10 +196,9 @@ class CustomerSupportApiService {
         body: jsonEncode(requestBody),
       );
 
-      XBoardLogger.debug('标记消息已读响应详情: Status: ${response.statusCode}, Body: ${response.body}', null);
 
       if (response.statusCode != 200) {
-        XBoardLogger.error('标记消息已读失败: ${response.statusCode} ${response.body}');
+        XBoardLogger.error('Support request failed (HTTP ${response.statusCode})');
         
         // 尝试其他可能的API路径
         await _tryAlternativeMarkReadApis(messageIds, token);
@@ -217,7 +207,7 @@ class CustomerSupportApiService {
       
       XBoardLogger.info('标记消息已读成功');
     } catch (e) {
-      XBoardLogger.error('标记消息已读异常', e);
+      XBoardLogger.error('标记消息已读异常', e.runtimeType);
       rethrow;
     }
   }
@@ -238,7 +228,6 @@ class CustomerSupportApiService {
     for (final endpoint in alternativeEndpoints) {
       try {
         final url = '$baseUrl$endpoint';
-        XBoardLogger.debug('尝试备用API路径: $url');
         
         final response = await _httpClient.post(
           Uri.parse(url),
@@ -251,14 +240,13 @@ class CustomerSupportApiService {
           }),
         );
 
-        XBoardLogger.debug('备用API响应: ${response.statusCode} ${response.body}');
 
         if (response.statusCode == 200 || response.statusCode == 201) {
           XBoardLogger.info('备用API路径成功: $endpoint');
           return;
         }
       } catch (e) {
-        XBoardLogger.error('备用API路径失败 $endpoint', e);
+        XBoardLogger.error('备用API路径失败 $endpoint', e.runtimeType);
       }
     }
 
@@ -285,7 +273,6 @@ class CustomerSupportApiService {
         'attachment_ids': attachmentIds,
       };
 
-      XBoardLogger.debug('OnlineSupportApiService', '发送带附件消息请求详情: URL: $url, Headers: {Content-Type: application/json, Authorization: $token}, Body: ${jsonEncode(requestBody)}');
 
       final response = await _httpClient.post(
         Uri.parse(url),
@@ -296,18 +283,17 @@ class CustomerSupportApiService {
         body: jsonEncode(requestBody),
       );
 
-      XBoardLogger.debug('发送带附件消息响应详情: Status: ${response.statusCode}, Body: ${response.body}', null);
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         XBoardLogger.info('发送带附件消息成功');
         return ChatMessage.fromJson(data);
       } else {
-        XBoardLogger.error('发送带附件消息失败: ${response.statusCode} ${response.body}');
+        XBoardLogger.error('Support request failed (HTTP ${response.statusCode})');
         return null;
       }
     } catch (e) {
-      XBoardLogger.error('发送带附件消息异常', e);
+      XBoardLogger.error('发送带附件消息异常', e.runtimeType);
       return null;
     }
   }
