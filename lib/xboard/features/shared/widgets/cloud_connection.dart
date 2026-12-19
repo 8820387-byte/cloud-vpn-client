@@ -39,7 +39,7 @@ class CloudConnection extends StatelessWidget {
       children: [
         RepaintBoundary(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 510),
+            constraints: const BoxConstraints(maxWidth: 680),
             child: AspectRatio(
               aspectRatio: 1.85,
               child: Stack(
@@ -338,7 +338,8 @@ class CloudHomeLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     if(desktop) {
       return SafeArea(child:LayoutBuilder(builder:(context,box){
-        final roomy=box.maxWidth>=750;
+        final roomy=box.maxWidth>=700 && (box.maxWidth>=750 || MediaQuery.textScalerOf(context).scale(14)<=17);
+        final inset=box.maxWidth>=960?24.0:box.maxWidth<480?12.0:16.0;
         final controls=CloudSurface(padding:const EdgeInsets.fromLTRB(0,0,0,22),
           child:Column(children:[connection,const SizedBox(height:20),
             Padding(padding:const EdgeInsets.symmetric(horizontal:20),child:route),
@@ -347,11 +348,11 @@ class CloudHomeLayout extends StatelessWidget {
           children:[if(intelligent!=null)intelligent!,const SizedBox(height:12),
             passport,const SizedBox(height:12),usage,notice]);
         return Align(alignment:Alignment.topCenter,child:ConstrainedBox(
-          constraints:BoxConstraints(maxWidth:roomy?1120:600),
-          child:ListView(padding:EdgeInsets.fromLTRB(roomy?26:14,16,roomy?26:14,24),
+          constraints:const BoxConstraints(maxWidth:1200),
+          child:ListView(padding:EdgeInsets.fromLTRB(inset,12,inset,24),
             children:[
             if(roomy) Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              Expanded(flex:11,child:controls),const SizedBox(width:22),
+              Expanded(flex:11,child:controls),const SizedBox(width:16),
               Expanded(flex:10,child:status)])
             else ...[controls,const SizedBox(height:16),status],
           ])));

@@ -92,9 +92,23 @@ void main() {
         await bridge
             .init(InitParams(homeDir: sandbox.path, version: 2026121910)),
         isTrue);
-    final reserve = await ServerSocket.bind(local, 0);
-    final port = reserve.port;
-    await reserve.close();
+    // The mixed listener needs the same loopback port for TCP and UDP.
+    Future<int> dualPort() async {
+      for (var attempt = 0; attempt < 20; attempt++) {
+        final reserve = await ServerSocket.bind(local, 0);
+        try {
+          final probe = await RawDatagramSocket.bind(local, reserve.port);
+          probe.close();
+          return reserve.port;
+        } on SocketException {
+          // A TCP ephemeral port can already be occupied by UDP.
+        } finally {
+          await reserve.close();
+        }
+      }
+      throw StateError('No free TCP/UDP pair on loopback');
+    }
+    final port = await dualPort();
     final config = <String, dynamic>{
       'mixed-port': port,
       'allow-lan': false,

@@ -63,7 +63,8 @@ class S5Order {
             : S5Guard.parse(snapshot, exitIp));
   }
 
-  bool get expired => expires != null && !expires!.isAfter(DateTime.now());
+  bool get expired => state.trim() == '已到期' || state.trim() == '已过期' ||
+      (expires != null && !expires!.isAfter(DateTime.now()));
   bool get active => state == '已开通' && !expired;
   bool get canAccelerate =>
       id != null &&

@@ -1,5 +1,6 @@
-import 'package:fl_clash/xboard/features/shared/widgets/cloud_design.dart';
 import 'dart:async';
+import 'package:fl_clash/xboard/features/shared/widgets/cloud_design.dart';
+import 'visible_orders.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -100,11 +101,11 @@ class _S5PageState extends State<S5Page> {
                                 onPressed: refresh, child: const Text('重新加载'))
                           ]);
                         }
-                        final list = snapshot.data ?? [];
+                        return VisibleOrders(orders: snapshot.data ?? const [], builder: (context,list) {
                         if (list.isEmpty) {
                           return _box([
                             _title('暂无独享代理'),
-                            const Text('开通后可在这里查看住宅出口、到期时间和专属 SOCKS5 连接信息。'),
+                            const Text('开通后可在这里查看住宅出口和专属 SOCKS5 连接信息。'),
                             FilledButton.icon(
                                 onPressed: () => setState(() => shop = true),
                                 icon: const Icon(Icons.add),
@@ -121,6 +122,7 @@ class _S5PageState extends State<S5Page> {
                                     loadOrders: api.orders,
                                     refresh: refresh)
                             ]);
+                        });
                       }),
                 const SizedBox(height: 10),
                 Align(
@@ -170,11 +172,13 @@ class _S5PageState extends State<S5Page> {
         const SizedBox(height: 16),
       ],
       _box([
-        const CloudHorizon(
-            title: '独享住宅 IP',
-            subtitle: '独立出口 · 不限流量',
-            icon: Icons.fingerprint_rounded),
-        const Text('在「我的独享」复制专属 S5 地址。大陆使用需搭配中转或流量套餐。'),
+        const SizedBox(
+            width: double.infinity,
+            child: CloudHorizon(
+                title: '独享住宅 IP',
+                subtitle: '固定出口 · 仅你使用',
+                icon: Icons.fingerprint_rounded)),
+        const Text('开通后可在「我的独享」查看连接信息。大陆使用需搭配中转或流量套餐。'),
         const Text('地区（美国、日本随机分配城市）',
             style: TextStyle(fontWeight: FontWeight.w600)),
         Wrap(spacing: 8, runSpacing: 6, children: [
@@ -423,25 +427,6 @@ class _OrderCard extends StatefulWidget {
 }
 
 class _OrderCardState extends State<_OrderCard> {
-  Timer? ticker;
-  @override
-  void initState() {
-    super.initState();
-    final expiry = widget.order.expires;
-    if (expiry != null && expiry.isAfter(DateTime.now())) {
-      ticker = Timer(
-          expiry.difference(DateTime.now()) + const Duration(seconds: 1), () {
-        if (mounted) setState(() {});
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    ticker?.cancel();
-    super.dispose();
-  }
-
   Future<void> _copy(bool uri) async {
     final value = widget.order.connection(uri: uri);
     if (value == null) return;
@@ -471,10 +456,10 @@ class _OrderCardState extends State<_OrderCard> {
               Text(o.title, style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 8),
               Text([
-                o.expired ? '已到期' : o.state,
+                o.state,
                 if (o.bandwidth.isNotEmpty) o.bandwidth,
                 if (o.expires != null)
-                  '到期 ${o.expires.toString().split(' ').first}'
+                  '有效至 ${o.expires.toString().split(' ').first}'
               ].join('  ·  ')),
               if (o.active) ...[
                 const Divider(height: 28),
@@ -493,7 +478,7 @@ class _OrderCardState extends State<_OrderCard> {
                         child: const Text('复制连接信息')),
                     FilledButton(
                         onPressed: () => _copy(true),
-                        child: const Text('复制 socks5://')),
+                        child: const Text('复制代理链接')),
                   ]),
                 ] else
                   const Text('当前线路通过订阅连接，未单独分配 S5 直连凭据。'),

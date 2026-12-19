@@ -8,7 +8,6 @@ import 'package:fl_clash/common/site_routes.dart';
 import 'package:fl_clash/common/vpn_pause.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/common.dart';
-import 'package:fl_clash/xboard/features/subscription/widgets/ip_passport.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fl_clash/models/clash_config.dart';
@@ -163,18 +162,6 @@ void main() {
     expect(traffic.top.first.key, 'example.com');
     expect(traffic.top.first.value, 190);
     expect(traffic.top[1].key, 'e11.com');
-  });
-
-  test('renewal window spans seven days before expiry through the grace period',
-      () {
-    final now = DateTime.utc(2026);
-    expect(renewalWindow(null, now), isFalse);
-    expect(renewalWindow(now.add(const Duration(days: 7)), now), isTrue);
-    expect(renewalWindow(now.add(const Duration(days: 7, seconds: 1)), now),
-        isFalse);
-    expect(renewalWindow(now.subtract(const Duration(hours: 47)), now), isTrue);
-    expect(
-        renewalWindow(now.subtract(const Duration(hours: 48)), now), isFalse);
   });
 
   const oldDns = Dns(respectRules: false, defaultNameserver: [

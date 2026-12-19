@@ -37,8 +37,8 @@ class SmartRoutes extends ConsumerWidget {
                 leading: const Icon(Icons.home_outlined),
                 title: const Text('共享住宅 IP'),
                 subtitle: Text(main.now == homeGroup
-                    ? '已使用账号绑定的出口'
-                    : '自动绑定 · 每个出口最多 20 个账号'),
+                    ? '已绑定当前账号'
+                    : '自动分配，跟随账号'),
                 trailing: Icon(main.now == homeGroup
                     ? Icons.check_circle_rounded
                     : Icons.chevron_right_rounded),
@@ -51,7 +51,7 @@ class SmartRoutes extends ConsumerWidget {
                 title: Text(g.name == mediaGroup ? '流媒体' : 'AI 服务'),
                 trailing: const Icon(Icons.expand_more_rounded),
                 subtitle: Text(mode != Mode.rule
-                    ? '请切换到规则模式'
+                    ? '请切换到极速模式'
                     : locked
                         ? '独享线路已锁定'
                         : label(g.realNow)),
@@ -67,7 +67,7 @@ class SmartRoutes extends ConsumerWidget {
       {required bool locked, bool requireRules = false}) async {
     if (locked || requireRules) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(locked ? '当前已锁定独享出口。请先从主线路切换至普通节点。' : '按服务分流需要规则模式。')));
+          content: Text(locked ? '当前已锁定独享出口。请先从主线路切换至普通节点。' : '按服务分流需要极速模式。')));
       return;
     }
     final personal = g.name == 'Cloud' || g.name == 'GLOBAL';
@@ -89,7 +89,7 @@ class SmartRoutes extends ConsumerWidget {
                       title: Text(personal ? '共享住宅 IP' : g.name,
                           style: Theme.of(ctx).textTheme.titleLarge),
                       subtitle: Text(personal
-                          ? '同一账号跨设备使用相同分配。'
+                          ? '同一账号在不同设备上使用同一个出口，每个出口最多绑定 20 个账号。'
                           : '只列出近期通过检测的地区。同地区有多条线路时自动切换。')),
                   for (final p in options)
                     ListTile(

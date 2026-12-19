@@ -162,7 +162,7 @@ void main() {
     expect(errors.join(), isNot(contains(dummy)));
   });
   testWidgets(
-      'import on tap only and confirm plain connection on a small screen',
+      'import on tap and approve ordinary SOCKS5 inline on a small screen',
       (tester) async {
     tester.view.physicalSize = const Size(320, 780);
     tester.view.devicePixelRatio = 1;
@@ -200,13 +200,14 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -620));
     await tester.pumpAndSettle();
     expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, false);
+    expect(find.textContaining('明文'), findsOneWidget);
     await tester.tap(find.byType(Checkbox));
     await tester.pumpAndSettle();
     await tester.tap(find.text('检测并加速'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(starts, 0);
-    await tester.tap(find.text('确认连接'));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('确认连接'), findsNothing);
     await tester.pumpAndSettle();
     expect(starts, 1);
     expect(tester.takeException(), isNull);
