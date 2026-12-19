@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'cloud_design.dart';
-import 'cloud_whale.dart';
 import 'cloud_glass.dart';
 
 class CloudConnection extends StatelessWidget {
@@ -32,6 +31,7 @@ class CloudConnection extends StatelessWidget {
             ? (night ? const Color(0xff62eaca) : const Color(0xff037961))
             : c.onSurfaceVariant;
     final onSurface = c.onSurface;
+    final visual = night ? 'nocturne' : 'dawn';
     final disableMotion = MediaQuery.disableAnimationsOf(context);
     final speed =
         disableMotion ? Duration.zero : const Duration(milliseconds: 320);
@@ -52,7 +52,26 @@ class CloudConnection extends StatelessWidget {
                         : busy
                             ? 0.82
                             : 0.63,
-                    child: const CloudWhale(),
+                    child: Image.asset(
+                      'assets/images/cloud_$visual.webp',
+                      fit: BoxFit.cover,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          c.surface,
+                          c.surface.withValues(alpha: 0),
+                          c.surface.withValues(alpha: 0),
+                          c.surface,
+                        ],
+                        stops: const [0, .14, .82, 1],
+                      ),
+                    ),
                   ),
                 ],
               ),

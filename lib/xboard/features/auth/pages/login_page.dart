@@ -1,5 +1,4 @@
 import 'dart:io';
-import '../../shared/widgets/cloud_whale.dart';
 import '../../sessions/pair_page.dart';
 import '../../sessions/session_service.dart' show allowLoginQr;
 
@@ -210,7 +209,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       Center(
                         child: Column(
                           children: [
-                            const CloudWhale(compact: true),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: Image.asset(
+                                'assets/images/icon.png',
+                                width: 64,
+                                height: 64,
+                                excludeFromSemantics: true,
+                              ),
+                            ),
                             const SizedBox(height: 12),
                             Text(
                               _appTitle,
@@ -318,8 +325,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               gradient: domainStatus.isReady
                                   ? LinearGradient(
                                       colors: [
-                                        const Color(0xff0450d6),
-                                        const Color(0xff007bc4),
+                                        colorScheme.primary,
+                                        colorScheme.primaryContainer,
                                       ],
                                       begin: Alignment.centerLeft,
                                       end: Alignment.centerRight,
@@ -338,7 +345,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2.5,
                                           valueColor: AlwaysStoppedAnimation<Color>(
-                                            Colors.white,
+                                            colorScheme.onPrimary,
                                           ),
                                         ),
                                       )
@@ -346,7 +353,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                         appLocalizations.xboardLogin,
                                         style: textTheme.titleMedium?.copyWith(
                                           fontWeight: FontWeight.bold,
-                                          color: domainStatus.isReady ? Colors.white : colorScheme.onSurfaceVariant,
+                                          color: colorScheme.onPrimary,
                                         ),
                                       ),
                               ),

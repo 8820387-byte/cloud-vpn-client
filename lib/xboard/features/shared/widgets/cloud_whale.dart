@@ -2,23 +2,22 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// A single entrance animation. The native splash is dismissed as soon as
+/// Only used while the app initializes. The native splash is dismissed as soon as
 /// Flutter can draw; no timer gates navigation or intercepts user input.
 class CloudWhale extends StatelessWidget {
-  const CloudWhale({super.key, this.compact = false});
+  const CloudWhale({super.key});
 
-  final bool compact;
   static const art = 'assets/images/cloud_whale.png';
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final still = MediaQuery.disableAnimationsOf(context);
-    final size = compact ? 104.0 : 164.0;
+    const size = 164.0;
     return ExcludeSemantics(
       child: RepaintBoundary(
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(compact ? 22 : 26),
+          borderRadius: BorderRadius.circular(26),
           child: DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -54,7 +53,7 @@ class CloudWhale extends StatelessWidget {
                   child: Image.asset(
                     art,
                     fit: BoxFit.contain,
-                    cacheWidth: compact ? 480 : 720,
+                    cacheWidth: 720,
                     errorBuilder: (_, __, ___) =>
                         Image.asset('assets/images/icon.png'),
                   ),
