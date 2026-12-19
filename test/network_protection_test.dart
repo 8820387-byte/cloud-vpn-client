@@ -76,4 +76,35 @@ void main() {
     await job.changed();
     expect(calls, 2);
   });
+  test('a reset without a working exit continues backoff', () async {
+    int resets = 0, probes = 0;
+    final waits = <int>[];
+    final job = NetworkRecovery(
+        active: () => true,
+        refresh: () async {
+          resets++;
+          return true;
+        },
+        verify: () async => ++probes == 3,
+        wait: (d) async {
+          waits.add(d.inSeconds);
+        },
+        onFailure: () => fail('not expected'));
+    await job.changed();
+    expect(resets, 3);
+    expect(probes, 3);
+    expect(waits, [2, 4]);
+  });
+  test('cancel between reset and probe suppresses outbound check', () async {
+    late NetworkRecovery job;
+    job = NetworkRecovery(
+        active: () => true,
+        refresh: () async {
+          job.cancel();
+          return true;
+        },
+        verify: () async => fail('cancelled'),
+        onFailure: () => fail('cancelled'));
+    await job.changed();
+  });
 }

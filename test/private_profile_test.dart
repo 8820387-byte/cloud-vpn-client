@@ -28,7 +28,9 @@ void main() {
     }
     expect(profileHosts('invalid.example').length, 1);
     expect(profileHosts('cloud.ihezu.me').length, 1);
-    expect(profileHosts('mirror.ihezu.me').length, 2);
+    expect(profileHosts('mirror.ihezu.me').length, 1);
+    expect(profileHosts(), ['api.lmtcloud.xyz', 'api2.lmtcloud.xyz:8443']);
+    expect(Uri.https(profileHosts().last, '/nft/api/v1/profile').port, 8443);
   });
   test('outage tries a single backup, auth failures never retry', () async {
     for (final retry in [true, false]) {

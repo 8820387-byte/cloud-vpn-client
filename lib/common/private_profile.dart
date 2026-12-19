@@ -3,10 +3,12 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-const privateProfileEnabled = bool.fromEnvironment('CLOUD_PRIVATE_PROFILE');
+const privateProfileEnabled =
+    bool.fromEnvironment('CLOUD_PRIVATE_PROFILE', defaultValue: true);
 const _primary = 'cloud.ihezu.me';
 // A second origin is a build-time trust decision, never taken from a subscription.
-const _standby = String.fromEnvironment('CLOUD_PRIVATE_MIRROR');
+const _gateway = 'api.lmtcloud.xyz';
+const _standby = 'api2.lmtcloud.xyz:8443';
 const _limit = 16 * 1024 * 1024;
 
 class ProfileUnavailable implements Exception {
@@ -53,13 +55,8 @@ String? profileCredential(String source) {
   return value;
 }
 
-List<String> profileHosts([String mirror = _standby]) => [
-      _primary,
-      if (mirror != _primary &&
-          RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.ihezu\.me$')
-              .hasMatch(mirror))
-        mirror
-    ];
+List<String> profileHosts([String mirror = _standby]) =>
+    [_gateway, if (mirror == _standby) _standby];
 
 Future<ProfilePayload> tryProfileHosts(
     List<String> hosts, Future<ProfilePayload> Function(String) get) async {

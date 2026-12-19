@@ -57,11 +57,13 @@ class NetworkRecovery {
       {required this.active,
       required this.refresh,
       required this.onFailure,
+      this.verify,
       this.wait = Future<void>.delayed});
 
   final bool Function() active;
   final Future<bool> Function() refresh;
   final void Function() onFailure;
+  final Future<bool> Function()? verify;
   final Future<void> Function(Duration) wait;
   int _epoch = 0;
   static const delays = [2, 4, 8, 16];
@@ -74,7 +76,9 @@ class NetworkRecovery {
       if (i > 0) await wait(Duration(seconds: delays[i - 1]));
       if (_epoch != epoch || !active()) return;
       try {
-        if (await refresh()) return;
+        if (!await refresh()) continue;
+        if (_epoch != epoch || !active()) return;
+        if (verify == null || await verify!()) return;
       } on Exception {
         // The engine can briefly be unavailable during a network transition.
       }

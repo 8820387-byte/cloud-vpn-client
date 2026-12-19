@@ -210,6 +210,13 @@ class XBoardSDK {
     }
   }
 
+  static Future<void> acceptDeviceSession(String value) async {
+    if (!RegExp(r'^Bearer [a-zA-Z0-9_-]{32,192}$').hasMatch(value) ||
+        await _sdk.hasToken()) {throw StateError('session unavailable');}
+    await _sdk.saveToken(value);
+    if(await _sdk.getToken()!=value) throw StateError('session unavailable');
+  }
+
   /// 登出
   static Future<bool> logout() async {
     try {

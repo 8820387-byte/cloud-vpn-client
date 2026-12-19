@@ -1,3 +1,4 @@
+import 'package:fl_clash/common/private_profile.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -92,7 +93,7 @@ class XBoardProfileImportService {
   }
   Future<Profile> _downloadAndValidateProfile(String url) async {
     final preferEncrypt = await ConfigFileLoaderHelper.getPreferEncrypt();
-    if (preferEncrypt && SubscriptionUrlHelper.shouldUseEncryptedService(url)) {
+    if (!(privateProfileEnabled && profileCredential(url)!=null) && preferEncrypt && SubscriptionUrlHelper.shouldUseEncryptedService(url)) {
       return _downloadEncryptedProfile(url);
     }
     final staged = Profile.normal(url: url);
@@ -230,6 +231,7 @@ class XBoardProfileImportService {
     return ImportErrorType.unknownError;
   }
   String _getUserFriendlyErrorMessage(dynamic error, ImportErrorType errorType) {
+    if(error is ProfileUnavailable)return error.toString();
     final errorString = error.toString();
 
     switch (errorType) {

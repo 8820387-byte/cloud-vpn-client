@@ -38,7 +38,8 @@ class LanShare {
   Future<void> start(InternetAddress local, int mixedPort, String password,
       bool Function() connected,
       {bool loopbackTest = false}) async {
-    if (_server != null ||
+    if ((!loopbackTest && !(await networks()).contains(local.address)) ||
+        _server != null ||
         !connected() ||
         mixedPort <= 0 ||
         mixedPort > 65535 ||
@@ -54,6 +55,23 @@ class LanShare {
       throw StateError('changed');
     }
     _server = server;
+    var lastCheck = 0;
+    bool checking = false;
+    Future<void> checkInterface() async {
+      if (loopbackTest || checking || session != _generation) return;
+      checking = true;
+      try {
+        final available = await networks().timeout(const Duration(seconds: 3));
+        if (session == _generation && !available.contains(local.address)) {
+          stop();
+        }
+      } catch (_) {
+        if (session == _generation) stop();
+      } finally {
+        checking = false;
+      }
+    }
+
     _denied = 0;
     final subnet =
         local.address.substring(0, local.address.lastIndexOf('.') + 1);
@@ -73,7 +91,14 @@ class LanShare {
     address.value = '${local.address}:${server.port}';
     final deadline = DateTime.now().add(const Duration(minutes: 30));
     _end = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!active() || DateTime.now().isAfter(deadline)) stop();
+      if (!active() || DateTime.now().isAfter(deadline)) {
+        stop();
+        return;
+      }
+      if (++lastCheck >= 5) {
+        lastCheck = 0;
+        unawaited(checkInterface());
+      }
     });
   }
 

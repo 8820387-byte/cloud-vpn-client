@@ -6,6 +6,7 @@ import 'package:fl_clash/clash/clash.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mac_updates.dart';
 import 'package:fl_clash/common/network_protection.dart';
+import 'package:fl_clash/enum/enum.dart' show Mode;
 import 'package:fl_clash/common/lan_share.dart';
 import 'package:fl_clash/common/vpn_pause.dart';
 import 'package:fl_clash/l10n/l10n.dart';
@@ -67,15 +68,37 @@ class ApplicationState extends ConsumerState<Application> {
     _recovery?.cancel();
     final changed = DateTime.now();
     final started = globalState.startTime;
+    final profile=ref.read(currentProfileIdProvider);
+    final mode=ref.read(patchClashConfigProvider).mode;
     bool current() => mounted && globalState.isStart &&
         globalState.startTime == started && connectionTransition.value == null &&
-        vpnPause.value == null && !_wasOffline;
+        vpnPause.value == null && !_wasOffline &&
+        ref.read(currentProfileIdProvider)==profile &&
+        ref.read(patchClashConfigProvider).mode==mode;
     if (!current()) return;
     _networkDebounce = Timer(const Duration(milliseconds: 450), () {
       late NetworkRecovery job;
       job = NetworkRecovery(
         active: current,
         refresh: () => clashCore.refreshNetwork(changed, () => current() && identical(_recovery, job)),
+        verify: () async {
+          if (mode==Mode.direct) return true;
+          if (Platform.isAndroid && await NetworkProtection.androidAction('needsWifiLogin')) {
+            if(current()) portalRefresh.value++;
+            return false;
+          }
+          if (!current() || !identical(_recovery,job)) return false;
+          final group=mode==Mode.global?'GLOBAL':'Cloud';
+          final nodes=ref.read(groupsProvider);
+          if (!nodes.any((g)=>g.name=='Cloud')) return true;
+          if (!nodes.any((g)=>g.name==group)) return false;
+          final active=nodes.firstWhere((g)=>g.name==group).now;
+          if (active=='DIRECT') return true;
+          if (active=='REJECT' || active=='REJECT-DROP') return false;
+          final result=await clashCore.getDelay('https://www.gstatic.com/generate_204',group)
+              .timeout(const Duration(seconds:6));
+          return result.name==group && (result.value??-1)>0;
+        },
         onFailure: () => globalState.showNotifier('网络切换后暂时无法恢复，请检查 Wi-Fi 登录状态，或换一个入口。'),
       );
       _recovery = job;

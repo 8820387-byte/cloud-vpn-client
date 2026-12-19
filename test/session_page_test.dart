@@ -20,8 +20,6 @@ class LocalService implements SessionService {
   }
 
   @override
-  Future<String> link() async => throw UnimplementedError();
-  @override
   void dispose() {}
 }
 
@@ -49,24 +47,6 @@ void main() {
     ]) {
       expect(() => LoginSession.parse(bad, DateTime.now()),
           throwsA(isA<SessionFailure>()));
-    }
-  });
-  test(
-      'only canonical first party login links, no extra parameters or credentials',
-      () {
-    final sample =
-        'https://cloud.ihezu.me/#/login?verify=${'a' * 32}&redirect=dashboard';
-    expect(checkedLoginLink(sample) == sample, isTrue);
-    for (final bad in [
-      null,
-      '$sample&other=true',
-      sample.replaceFirst('https', 'http'),
-      sample.replaceFirst('.me/', '.me.example.invalid/'),
-      sample.replaceFirst('.me/', '.me@example.invalid/'),
-      sample.replaceFirst('dashboard', 'other'),
-      sample.replaceFirst('verify=', 'verify=x&verify=')
-    ]) {
-      expect(() => checkedLoginLink(bad), throwsA(isA<SessionFailure>()));
     }
   });
   testWidgets(

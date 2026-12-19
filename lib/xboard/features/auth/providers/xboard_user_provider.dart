@@ -1,3 +1,4 @@
+import '../../sessions/pair_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/vpn_pause.dart';
@@ -119,6 +120,34 @@ class XBoardUserAuthNotifier extends Notifier<UserAuthState> {
   }
   Future<bool> autoAuth() async {
     return await quickAuth();
+  }
+  Future<bool> loginDevice(String value) async {
+    if (state.isLoading || state.isAuthenticated ||
+        !officialPanel(await XBoardSDK.getCurrentDomain())) {return false;}
+    final session=++_session;
+    var saved=false;
+    state=state.copyWith(isLoading:true,errorMessage:null);
+    try {
+      await XBoardSDK.acceptDeviceSession(pairSession(value));
+      saved=true;
+      final user=await XBoardSDK.getUserInfo();
+      if(user==null||user.email.isEmpty||session!=_session)throw const PairFailure();
+      await _storageService.clearAuthData();
+      await _storageService.clearSavedCredentials();
+      await _storageService.saveUserEmail(user.email);
+      await _storageService.saveUserInfo(user);
+      if(session!=_session)throw const PairFailure();
+      ref.read(profileImportProvider.notifier).clearState();
+      ref.read(userInfoProvider.notifier).state=user;
+      ref.read(subscriptionInfoProvider.notifier).state=null;
+      state=UserAuthState(isInitialized:true,isAuthenticated:true,email:user.email,userInfo:user);
+      await refreshSubscriptionInfo();
+      return session==_session && state.isAuthenticated;
+    }catch(_){
+      if(saved && await XBoardSDK.getAuthToken()==value)await XBoardSDK.logout();
+      if(session==_session)state=const UserAuthState(isInitialized:true);
+      return false;
+    }
   }
   Future<bool> login(String email, String password) async {
     state = state.copyWith(isLoading: true, errorMessage: null);

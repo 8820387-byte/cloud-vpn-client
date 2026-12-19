@@ -1,3 +1,4 @@
+import 'package:fl_clash/clash/clash.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -24,6 +25,7 @@ class _ProtectionPageState extends ConsumerState<ProtectionPage>
     with WidgetsBindingObserver {
   bool? _strict;
   bool _loaded = false, _saving = false;
+  int _revision = 0;
   String? _error;
   AndroidProtection _status = AndroidProtection.unknown;
 
@@ -49,7 +51,10 @@ class _ProtectionPageState extends ConsumerState<ProtectionPage>
 
   Future<void> _load() async {
     if (Platform.isAndroid) {
-      _status = await NetworkProtection.status();
+      final revision = ++_revision;
+      final check = await NetworkProtection.status();
+      if (!mounted || revision != _revision) return;
+      _status = check;
     } else {
       _strict = await NetworkProtection.readStrict();
     }
@@ -87,6 +92,12 @@ class _ProtectionPageState extends ConsumerState<ProtectionPage>
 
   @override
   Widget build(BuildContext context) {
+    if (Platform.isAndroid) {
+      ref.listen(runTimeProvider.select((value) => value != null),
+          (prior, next) {
+        if (prior != next) unawaited(_load());
+      });
+    }
     final colors = Theme.of(context).colorScheme;
     final tun = ref.watch(patchClashConfigProvider.select((p) => p.tun.enable));
     final real = ref.watch(realTunEnableProvider);
@@ -246,18 +257,29 @@ class _EmergencyEntryState extends ConsumerState<EmergencyEntry> {
             !live.any((g) => g.name == name && g.now == TcpFallback.auto))) {
           throw StateError('selector mismatch');
         }
+        if (globalState.isStart) {
+          final status = await clashCore
+              .getDelay(
+                  'https://www.gstatic.com/generate_204', TcpFallback.auto)
+              .timeout(const Duration(seconds: 7));
+          if (status.name != TcpFallback.auto || (status.value ?? -1) <= 0) {
+            throw StateError('unavailable');
+          }
+        }
       }
     } catch (_) {
       if (saved) {
         try {
           await TcpFallback.save(id, !next);
-          await globalState.appController.reloadRouting();
+          if (mounted && ref.read(currentProfileIdProvider) == id) {
+            await globalState.appController.reloadRouting();
+          }
         } catch (_) {
           if (mounted) setState(() => _error = '恢复失败，请检查订阅并重新连接。');
           return;
         }
       }
-      if (mounted) setState(() => _error = '切换失败，请刷新订阅后重试。');
+      if (mounted) setState(() => _error = '应急入口未通过检查，已恢复原设置。请刷新订阅再试。');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

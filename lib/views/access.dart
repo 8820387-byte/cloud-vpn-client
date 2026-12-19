@@ -18,6 +18,13 @@ const appPresets = {
     'com.anthropic.claude',
     'com.google.android.apps.bard'
   },
+  '办公': {
+    'com.microsoft.teams',
+    'com.Slack',
+    'com.google.android.gm',
+    'com.microsoft.office.outlook',
+    'us.zoom.videomeetings'
+  },
   '视频': {
     'com.netflix.mediaclient',
     'com.google.android.youtube',
@@ -263,13 +270,14 @@ class _AccessViewState extends ConsumerState<AccessView> {
                   const SizedBox(height: 6),
                   Text(
                       allow
-                          ? '若要使用住宅 IP，请先选用独享线路并核对出口。更改后请重新连接。'
-                          : '断网锁可能阻止排除的应用联网。更改后请重新连接。',
+                          ? (valueList.isEmpty ? '尚未选中已安装的应用。请至少选择一个，然后重新连接并核对出口。' :
+                             '已选 ${valueList.length} 个应用。需要住宅 IP 时，请先选独享线路，重连后核对出口。')
+                          : '已排除 ${valueList.length} 个应用。系统断网锁可能阻止它们联网，修改后请重连。',
                       style: Theme.of(context).textTheme.bodySmall),
                   Wrap(spacing: 6, children: [
                     for (final entry in appPresets.entries)
                       ActionChip(
-                          label: Text('+ ${entry.key}'),
+                          label: Text('${entry.key} · ${state.list.where((item)=>entry.value.contains(item.packageName) && !currentList.contains(item.packageName)).length} 可选'),
                           onPressed: () {
                             final names = mergeAppPreset(
                                 currentList,

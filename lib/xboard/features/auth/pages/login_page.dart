@@ -1,3 +1,6 @@
+import 'dart:io';
+import '../../sessions/pair_page.dart';
+import '../../sessions/session_service.dart' show allowLoginQr;
 
 import 'package:fl_clash/xboard/services/services.dart';
 import 'package:fl_clash/xboard/features/auth/providers/xboard_user_provider.dart';
@@ -77,6 +80,19 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       }
     } catch (e) {
       // 忽略加载凭据失败,继续正常流程
+    }
+  }
+  Future<void> _pair() async {
+    final session=await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder:(_)=>const DevicePairPage(phone:true)));
+    if(session==null||!mounted)return;
+    final ok=await ref.read(xboardUserProvider.notifier).loginDevice(session);
+    if(!mounted)return;
+    if(ok) {
+      Navigator.of(context).pushNamedAndRemoveUntil('/',(_)=>false);
+    }else{
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:Text('未能确认账户，请重新配对或使用邮箱登录。')));
     }
   }
   Future<void> _login() async {
@@ -293,7 +309,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       SizedBox(
                         height: 52,
                         child: ElevatedButton(
-                          onPressed: domainStatus.isReady ? _login : null,
+                          onPressed: domainStatus.isReady && !userState.isLoading ? _login : null,
                           style: ElevatedButton.styleFrom(
                             elevation: 4,
                             shape: RoundedRectangleBorder(
@@ -342,6 +358,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ),
                         ),
                       ),
+                      if (allowLoginQr && (Platform.isAndroid || Platform.isIOS))
+                        TextButton.icon(onPressed:domainStatus.isReady && !userState.isLoading ? _pair : null,
+                         icon:const Icon(Icons.qr_code_scanner_rounded),label:const Text('扫码登录')),
                       const SizedBox(height: 14),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,

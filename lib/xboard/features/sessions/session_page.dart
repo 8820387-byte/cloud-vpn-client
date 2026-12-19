@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:qr_flutter/qr_flutter.dart';
+import 'pair_page.dart';
 import '../shared/widgets/cloud_design.dart';
 import 'session_service.dart';
 
@@ -11,80 +11,38 @@ class SessionPage extends StatefulWidget {
   State<SessionPage> createState() => _SessionPageState();
 }
 
-class _SessionPageState extends State<SessionPage> with WidgetsBindingObserver {
+class _SessionPageState extends State<SessionPage> {
   late final _client = widget.client ?? SessionService();
   List<LoginSession> _sessions = [];
   bool _busy = false;
-  String? _error, _qr;
-  int _remaining = 0, _revision = 0;
-  Timer? _timer;
+  String? _error;
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     unawaited(_load());
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _revision++;
-    _timer?.cancel();
     _client.dispose();
     super.dispose();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) {
-      _hide();
-    }
+  Future<void> _pair() async {
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => const DevicePairPage()));
+    if (mounted) await _load();
   }
 
-  void _hide() {
-    _revision++;
-    _timer?.cancel();
-    if (mounted && _qr != null) {
-      setState(() => _qr = null);
-    }
-  }
-
-  Future<void> _load({LoginSession? remove, bool scan = false}) async {
-    if (_busy) {
-      return;
-    }
-    _hide();
-    final revision = _revision;
+  Future<void> _load({LoginSession? remove}) async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      if (scan) {
-        final watch = Stopwatch()..start();
-        final link = await _client.link();
-        if (!mounted || revision != _revision) {
-          return;
-        }
-        void tick() {
-          final remaining = 45 - watch.elapsed.inSeconds;
-          if (remaining <= 0) {
-            _hide();
-            return;
-          }
-          setState(() {
-            _qr = link;
-            _remaining = remaining;
-          });
-        }
-
-        _timer = Timer.periodic(const Duration(seconds: 1), (_) => tick());
-        tick();
-      } else {
-        _sessions = remove == null
-            ? await _client.list()
-            : await _client.remove(remove);
-      }
+      _sessions =
+          remove == null ? await _client.list() : await _client.remove(remove);
     } catch (e) {
       _sessions = [];
       _error = e is SessionFailure ? e.message : '无法核对登录记录，请稍后刷新。';
@@ -133,26 +91,20 @@ class _SessionPageState extends State<SessionPage> with WidgetsBindingObserver {
                   child: ListView(padding: const EdgeInsets.all(16), children: [
                     if (allowLoginQr) ...[
                       CloudSurface(
-                          child: Column(children: [
-                        const Text('用手机相机扫码登录网页版。请勿截图或转发，看到二维码的人可以登录你的账户。'),
-                        const SizedBox(height: 12),
-                        if (_qr != null) ...[
-                          ExcludeSemantics(
-                              child: QrImageView(
-                                  data: _qr!,
-                                  size: 216,
-                                  padding: const EdgeInsets.all(14),
-                                  backgroundColor: Colors.white)),
-                          TextButton(
-                              onPressed: _hide,
-                              child: Text('隐藏二维码（$_remaining 秒后自动隐藏）')),
-                          const Text('隐藏后，已生成的登录码在服务器上最多仍可使用 60 秒。')
-                        ] else
-                          FilledButton.icon(
-                              onPressed: _busy ? null : () => _load(scan: true),
-                              icon: const Icon(Icons.qr_code),
-                              label: const Text('生成一次性登录码'))
-                      ])),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                            Text('在手机上登录',
+                                style: Theme.of(context).textTheme.titleMedium),
+                            const SizedBox(height: 6),
+                            const Text('扫码后需在这里核对数字并确认。'),
+                            const SizedBox(height: 12),
+                            FilledButton.tonalIcon(
+                                onPressed:
+                                    _busy || _error != null ? null : _pair,
+                                icon: const Icon(Icons.qr_code_rounded),
+                                label: const Text('生成配对二维码')),
+                          ])),
                       const SizedBox(height: 16),
                     ],
                     const Text('仅列出有效登录记录。同一台设备可能有多条记录，时间为本地时间。'),

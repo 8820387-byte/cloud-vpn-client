@@ -56,16 +56,8 @@ class LoginSession {
   }
 }
 
-// The server must atomically consume the challenge before enabling this build flag.
-const allowLoginQr = bool.fromEnvironment('CLOUD_ONE_TIME_LOGIN');
-String checkedLoginLink(Object? value) {
-  if (value is! String ||
-      !RegExp(r'^https://cloud\.ihezu\.me/#/login\?verify=(?:[a-zA-Z0-9]{32}|[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12})&redirect=dashboard$')
-          .hasMatch(value)) {
-    throw const SessionFailure('登录链接无效，已停止显示。');
-  }
-  return value;
-}
+const allowLoginQr =
+    bool.fromEnvironment('CLOUD_ONE_TIME_LOGIN', defaultValue: true);
 
 class SessionService {
   final Dio _client = Dio(BaseOptions(
@@ -101,7 +93,9 @@ class SessionService {
         throw changed;
       }
       final obj = reply.data;
-      if (reply.statusCode == 200 && obj is Map && obj['data'] != null) {
+      if (reply.statusCode == 200 &&
+          obj is Map &&
+          (obj['data'] != null || path == 'removeActiveSession')) {
         return obj['data'];
       }
     } on SessionFailure {
@@ -127,14 +121,6 @@ class SessionService {
     }
     return rows;
   }
-
-  Future<String> link() async {
-    if (!allowLoginQr) {
-      throw const SessionFailure('当前版本未启用扫码登录。');
-    }
-    return checkedLoginLink(
-        await _request('getQuickLoginUrl', {'redirect': 'dashboard'}));
-  }
 }
 
 extension ReferralRequests on SessionService {
@@ -144,5 +130,4 @@ extension ReferralRequests on SessionService {
       throw const SessionFailure('无法生成邀请链接。');
     }
   }
-
 }

@@ -181,18 +181,30 @@ class _ControlsState extends ConsumerState<_Controls>
       message('线路已变更，请重新选择。');
       return;
     }
-    await controller.changeProxy(groupName: 'Cloud', proxyName: scene.route);
-    if (!valid()) return;
-    final live = ref.read(groupsProvider);
-    if (!dedicatedSelectors
-        .every((name) => live.getGroup(name)?.now == scene.route)) {
-      await ads(before);
-      message('切换未通过核验，请检查线路。');
-      return;
-    }
-    await controller.changeMode(scene.mode);
-    if (current && ref.read(patchClashConfigProvider).mode == scene.mode) {
-      message('已切换至「${scene.label}」');
+    try {
+      await controller.changeProxy(groupName: 'Cloud', proxyName: scene.route);
+      if (!valid()) {
+        if (current) await ads(before);
+        message('线路已变化，请重新选择场景。');
+        return;
+      }
+      final live = ref.read(groupsProvider);
+      if (!dedicatedSelectors
+          .every((name) => live.getGroup(name)?.now == scene.route)) {
+        await ads(before);
+        message('切换未通过核验，请检查线路。');
+        return;
+      }
+      await controller.changeMode(scene.mode);
+      if (current && ref.read(patchClashConfigProvider).mode == scene.mode) {
+        message('已切换至「${scene.label}」');
+      } else if (current) {
+        await ads(before);
+        message('模式未能切换，已恢复拦截设置，请核对线路。');
+      }
+    } catch (_) {
+      if (current) await ads(before);
+      rethrow;
     }
   }
 
@@ -216,7 +228,7 @@ class _ControlsState extends ConsumerState<_Controls>
                   title: const Text('广告与追踪拦截'),
                   subtitle: Text(enabled
                       ? rules
-                          ? '今日记录到 ${ProtectionStats.today.value} 次拦截'
+                          ? '今日拦截 ${ProtectionStats.today.value} 次 · ${ProtectionStats.domains.length} 条域名规则'
                           : '切换到规则模式后生效'
                       : '在规则模式下过滤常见广告域名'),
                   value: enabled,
@@ -231,11 +243,33 @@ class _ControlsState extends ConsumerState<_Controls>
             onPressed: _busy ? null : () => guard(save)),
         for (final scene in _scenes)
           InputChip(
+              tooltip:
+                  '${scene.route} · ${scene.mode == Mode.global ? '全局' : '规则'} · ${scene.blockAds ? '开启拦截' : '关闭拦截'}',
+              avatar: Icon(
+                  scene.blockAds
+                      ? Icons.shield_outlined
+                      : Icons.bookmark_outline_rounded,
+                  size: 17),
               label: Text(scene.label),
               onPressed: _busy ? null : () => guard(() => apply(scene)),
               onDeleted: _busy
                   ? null
                   : () => guard(() async {
+                        final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                                    title: Text('删除「${scene.label}」？'),
+                                    content: const Text('只删除保存的场景，不会更改当前连接。'),
+                                    actions: [
+                                      TextButton(
+                                          onPressed: () => Navigator.pop(ctx),
+                                          child: const Text('取消')),
+                                      FilledButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, true),
+                                          child: const Text('删除'))
+                                    ]));
+                        if (confirmed != true || !current) return;
                         final next = _scenes.where((s) => s != scene).toList();
                         await ConnectionScene.store(widget.id, next);
                         _scenes = next;
