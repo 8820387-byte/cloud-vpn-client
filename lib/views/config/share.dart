@@ -5,6 +5,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/material.dart';
+import 'package:fl_clash/common/personal_s5.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class ShareTile extends ConsumerStatefulWidget {
@@ -22,6 +23,10 @@ class _ShareTileState extends ConsumerState<ShareTile> {
   }
 
   Future<void> start() async {
+    if(PersonalS5.active.value){
+      message('自带 S5 仅限本人使用，请先断开加速。');
+      return;
+    }
     if (_busy) return;
     final controller = TextEditingController();
     setState(() => _busy = true);
@@ -96,7 +101,7 @@ class _ShareTileState extends ConsumerState<ShareTile> {
           config.mixedPort,
           controller.text,
           () =>
-              globalState.isStart &&
+              !PersonalS5.active.value && globalState.isStart &&
               globalState.startTime == started &&
               globalState.config.currentProfileId == id &&
               globalState.config.patchClashConfig.mode != Mode.direct &&

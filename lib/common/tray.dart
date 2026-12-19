@@ -57,10 +57,14 @@ class Tray {
       },
     );
     menuItems.add(showMenuItem);
-    if (Platform.isMacOS) {
+    if (Platform.isWindows || Platform.isMacOS) {
       menuItems.add(MenuItem(
         label: appLocalizations.checkUpdate,
-        onClick: (_) => macUpdates.check(),
+        onClick: (_) async {
+          if(Platform.isMacOS){await macUpdates.check();return;}
+          await window?.show();
+          await globalState.appController.checkDesktopUpdate();
+        },
       ));
     }
     menuItems.add(MenuItem.separator());

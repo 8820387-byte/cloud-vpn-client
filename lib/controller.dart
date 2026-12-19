@@ -21,14 +21,21 @@ import 'package:path/path.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'common/common.dart';
+import 'common/lan_share.dart';
+import 'common/personal_s5.dart';
 import 'common/vpn_pause.dart';
 import 'common/host_traffic.dart';
 import 'xboard/features/update_check/services/upgrade_review.dart';
-import 'xboard/features/update_check/services/upgrade_runtime.dart';
 import 'models/models.dart';
 import 'views/profiles/override_profile.dart';
+import 'views/about.dart';
+
+part 'personal_s5_controller.dart';
 
 class AppController {
+  PersonalS5? _personal;
+  Future<void> _setups = Future.value();
+  Future<void>? _stoppingS5;
   int? lastProfileModified;
   String? _appliedProfileId;
 
@@ -36,6 +43,10 @@ class AppController {
   final WidgetRef _ref;
 
   AppController(this.context, WidgetRef ref) : _ref = ref;
+  Future<void> checkDesktopUpdate() async {
+    final target=globalState.homeScaffoldKey.currentContext;
+    if(target!=null && target.mounted)await AboutView.checkUpdate(target,_ref);
+  }
 
   setupClashConfigDebounce() {
     debouncer.call(FunctionTag.setupClashConfig, () async {
@@ -86,23 +97,15 @@ class AppController {
     }
   }
 
-  Future<bool> reviewUpgrade() async {
-    final ok = await upgradeGate.check(runtimeUpgradeReview(_ref), () async {
-      if (globalState.isStart) await updateStatus(false);
-      await applyProfile(silence: true);
-      if (lastProfileModified == null ||
-          _appliedProfileId != _ref.read(currentProfileIdProvider)) {
-        throw const ReviewFailure('订阅配置未就绪，请刷新后再试。');
-      }
-    });
-    return ok && !upgradeGate.blocked;
-  }
-
-  updateStatus(bool isStart) async {
+  updateStatus(bool isStart, {PersonalS5? personal}) async {
+    if (!isStart && (_personal != null || _stoppingS5 != null)) {
+      await stopPersonalS5();
+      return;
+    }
+    if (_stoppingS5 != null || _personal != personal) return;
     if (Platform.isMacOS && macUpdates.preparing) return;
     if (isStart) {
-      if (upgradeGate.handingOff || upgradeGate.checking) return;
-      if (upgradeGate.needsReview && !await reviewUpgrade()) return;
+      if (upgradeGate.handingOff) return;
       final profile = _ref.read(currentProfileProvider);
       if (profile == null) return;
       // A listener without a successfully applied profile can leave the
@@ -127,7 +130,10 @@ class AppController {
           !await _ensureDedicated()) {
         return;
       }
-      if (profile.id != _ref.read(currentProfileIdProvider)) return;
+      if (profile.id != _ref.read(currentProfileIdProvider) ||
+          _personal != personal || _stoppingS5 != null) {
+        return;
+      }
       await globalState.handleStart([
         updateRunTime,
         updateTraffic,
@@ -347,12 +353,17 @@ class AppController {
   }
 
   Future<void> _updateClashConfig() async {
-    final updateParams = _ref.read(updateParamsProvider);
+    var updateParams = _ref.read(updateParamsProvider);
     final res = await _requestAdmin(updateParams.tun.enable);
     if (res.isError) {
       return;
     }
     final realTunEnable = _ref.read(realTunEnableProvider);
+    if (_personal != null) {
+      updateParams = updateParams.copyWith(
+        allowLan: false, mode: Mode.rule, externalController: ExternalControllerStatus.close,
+        logLevel: LogLevel.silent, ipv6: false);
+    }
     final message = await clashCore.updateConfig(
       updateParams.copyWith.tun(
         enable: realTunEnable,
@@ -394,7 +405,14 @@ class AppController {
     await commonScaffoldState.loadingRun(_setupClashConfig);
   }
 
-  Future<void> _setupClashConfig() async {
+  Future<void> _setupClashConfig() {
+    final pending = _setups.then((_) => _configureCore());
+    _setups = pending.catchError((Object _) {});
+    return pending;
+  }
+
+  Future<void> _configureCore() async {
+    final session = _personal;
     final profile = _ref.read(currentProfileProvider);
     lastProfileModified = null;
     _appliedProfileId = null;
@@ -411,8 +429,12 @@ class AppController {
       pathConfig: realPatchConfig,
     );
     if (profile?.id != _ref.read(currentProfileIdProvider)) return;
-    final message = await clashCore.setupConfig(params);
+    if (session != _personal) return;
+    final runtime = session == null ? params : _personalParams(session, params);
+    final message = await clashCore.setupConfig(runtime);
+    if (session != _personal) return;
     if (message.isNotEmpty) {
+      if (session != null) throw const S5Issue('加速配置加载失败，请刷新订阅。');
       throw message;
     }
     if (profile?.id != _ref.read(currentProfileIdProvider)) return;
@@ -455,7 +477,11 @@ class AppController {
     addCheckIpNumDebounce();
   }
 
-  handleChangeProfile() {
+  handleChangeProfile() async {
+    final profile = _ref.read(currentProfileProvider);
+    if (_personal != null && (profile == null || !_personal!.belongs(profile.id, profile.url))) {
+      await stopPersonalS5();
+    }
     _ref.read(delayDataSourceProvider.notifier).value = {};
     applyProfile();
     _ref.read(logsProvider.notifier).value = FixedList(500);
@@ -1141,6 +1167,10 @@ class AppController {
   int _modeRequest = 0;
 
   Future<void> changeMode(Mode mode, {String? dedicated}) async {
+    if (_personal != null) {
+      globalState.showNotifier('请先断开自带 S5，再切换模式。');
+      return;
+    }
     final request = ++_modeRequest;
     if (mode == Mode.global && !await _ensureDedicated(requested: dedicated)) {
       return;

@@ -5,6 +5,7 @@ import 'package:fl_clash/views/config/protection.dart';
 import '../../auth/providers/xboard_user_provider.dart';
 import '../../online_support/pages/online_support_page.dart';
 import '../../s5/s5_page.dart';
+import '../../s5/personal_s5_page.dart';
 import '../../sessions/session_page.dart';
 import 'package:fl_clash/views/config/site_routes.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -95,6 +96,8 @@ class _InvitePageState extends ConsumerState<InvitePage> with PageMixin {
                                 context,
                                 MaterialPageRoute(
                                     builder: (_) => const SessionPage())),
+                            () => Navigator.push(context,
+                                MaterialPageRoute(builder: (_) => const PersonalS5Page())),
                           ]),
                       const SizedBox(height: 16),
                       if (quota != null && quota.total > 0) ...[

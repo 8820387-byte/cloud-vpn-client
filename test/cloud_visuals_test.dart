@@ -17,6 +17,30 @@ void main() {
                           .copyWith(textScaler: TextScaler.linear(scale)),
                       child: child))));
   testWidgets(
+    'Desktop controls use both columns only with enough room', (tester)async{
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio=1;
+      for(final width in [400.0,740.0,800.0,1160.0]){
+        tester.view.physicalSize=Size(width,840);
+        await tester.pumpWidget(shell(const CloudHomeLayout(desktop:true,
+          connection:Text('主连接'),route:Text('选择地区'),modes:Text('规则模式'),
+          intelligent:Text('流媒体'),passport:Text('独享'),notice:Text('通知'),usage:Text('流量')),
+          night:width<800,scale:1.4));
+        await tester.pumpAndSettle();
+        final left=tester.getTopLeft(find.text('主连接'));
+        final other=tester.getTopLeft(find.text('流媒体'));
+        if(width>=750){
+          expect(other.dx,greaterThan(width/2));
+          expect(left.dx,lessThan(width/2));
+          expect((left.dy-other.dy).abs(),lessThan(24));
+        }else{
+          expect(other.dy,greaterThan(left.dy));
+        }
+        expect(tester.takeException(),isNull);
+      }
+    });
+  testWidgets(
     'Glass route separates the speed test, selection and IP actions',
     (tester) async {
       var tests = 0, routes = 0, passes = 0;

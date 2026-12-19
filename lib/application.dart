@@ -23,8 +23,6 @@ import 'controller.dart';
 import 'pages/pages.dart';
 import 'xboard/xboard.dart';
 import 'xboard/features/update_check/services/upgrade_review.dart';
-import 'xboard/features/update_check/services/upgrade_runtime.dart';
-import 'xboard/features/update_check/widgets/upgrade_review_notice.dart';
 
 class Application extends ConsumerStatefulWidget {
   const Application({
@@ -185,13 +183,6 @@ class ApplicationState extends ConsumerState<Application> {
       } finally {
         if (mounted) setState(() {});
       }
-      if (!mounted || !upgradeGate.needsReview) return;
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted || !upgradeGate.needsReview || upgradeGate.checking) return;
-      final verified = await globalState.appController.reviewUpgrade();
-      if (verified && mounted && ref.read(appSettingProvider).autoRun) {
-        await globalState.appController.updateStatus(true);
-      }
     });
   }
 
@@ -204,15 +195,10 @@ class ApplicationState extends ConsumerState<Application> {
             ref.read(runTimeProvider.notifier).isStart ||
             clashService?.isStarting == true,
         snapshot: (version, build) async {
-          if (!mounted || upgradeGate.blocked) throw StateError('Review pending');
+          if (!mounted || upgradeGate.blocked) throw StateError('Installation in progress');
           final package = globalState.packageInfo;
           final currentBuild = int.tryParse(package.buildNumber) ?? 0;
           if (build <= currentBuild) throw StateError('Invalid target build');
-          final snapshot = await runtimeUpgradeReview(ref).capture(
-            fromVersion: package.version, fromBuild: currentBuild,
-            targetVersion: version, targetBuild: build,
-          );
-          await PostUpgradeVerifier.savePendingSnapshot(snapshot);
         },
         save: () async {
           if (!await preferences.saveConfig(globalState.config)) {
@@ -362,7 +348,7 @@ class ApplicationState extends ConsumerState<Application> {
               builder: (_, child) {
                 return AppEnvManager(
                   child: _buildPlatformApp(
-                    UpgradeReviewNotice(child: _buildApp(child!)),
+                    _buildApp(child!),
                   ),
                 );
               },

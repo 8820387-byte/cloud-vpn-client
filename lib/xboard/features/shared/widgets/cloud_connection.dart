@@ -321,8 +321,12 @@ class CloudRouteLatency extends StatelessWidget {
 
 class CloudHomeLayout extends StatelessWidget {
   final Widget connection, route, modes, passport, notice, usage;
+  final Widget? intelligent;
+  final bool desktop;
   const CloudHomeLayout({
     super.key,
+    this.desktop=false,
+    this.intelligent,
     required this.connection,
     required this.route,
     required this.modes,
@@ -331,7 +335,29 @@ class CloudHomeLayout extends StatelessWidget {
     required this.usage,
   });
   @override
-  Widget build(BuildContext context) => SafeArea(
+  Widget build(BuildContext context) {
+    if(desktop) {
+      return SafeArea(child:LayoutBuilder(builder:(context,box){
+        final roomy=box.maxWidth>=750;
+        final controls=CloudSurface(padding:const EdgeInsets.fromLTRB(0,0,0,22),
+          child:Column(children:[connection,const SizedBox(height:20),
+            Padding(padding:const EdgeInsets.symmetric(horizontal:20),child:route),
+            const SizedBox(height:14),Padding(padding:const EdgeInsets.symmetric(horizontal:20),child:modes)]));
+        final status=Column(crossAxisAlignment:CrossAxisAlignment.stretch,
+          children:[if(intelligent!=null)intelligent!,const SizedBox(height:12),
+            passport,const SizedBox(height:12),usage,notice]);
+        return Align(alignment:Alignment.topCenter,child:ConstrainedBox(
+          constraints:BoxConstraints(maxWidth:roomy?1120:600),
+          child:ListView(padding:EdgeInsets.fromLTRB(roomy?26:14,16,roomy?26:14,24),
+            children:[
+            if(roomy) Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Expanded(flex:11,child:controls),const SizedBox(width:22),
+              Expanded(flex:10,child:status)])
+            else ...[controls,const SizedBox(height:16),status],
+          ])));
+      }));
+    }
+    return SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 570),
@@ -348,6 +374,7 @@ class CloudHomeLayout extends StatelessWidget {
                       const SizedBox(height: 13),
                       modes,
                       const SizedBox(height: 16),
+                      if(intelligent!=null)...[intelligent!,const SizedBox(height:12)],
                       passport,
                       const SizedBox(height: 14),
                       notice,
@@ -360,6 +387,7 @@ class CloudHomeLayout extends StatelessWidget {
           ),
         ),
       );
+  }
 }
 
 class CloudAccountMenu extends StatelessWidget {
@@ -379,6 +407,7 @@ class CloudAccountMenu extends StatelessWidget {
       (Icons.headset_mic_outlined, '在线客服'),
       (Icons.tune_rounded, '高级网络设置'),
       (Icons.devices_rounded, '登录设备'),
+      (Icons.speed_rounded, '自带 S5 加速'),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -389,7 +418,7 @@ class CloudAccountMenu extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 5),
           child: Column(
             children: [
-              for (int i = 0; i < items.length; i++) ...[
+              for (int i = 0; i < items.length && i < actions.length; i++) ...[
                 if (i > 0) const Divider(indent: 55, endIndent: 17),
                 ListTile(
                   leading: Icon(items[i].$1, color: c.primary, size: 22),

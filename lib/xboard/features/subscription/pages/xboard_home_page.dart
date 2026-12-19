@@ -15,6 +15,7 @@ import 'package:fl_clash/xboard/features/shared/shared.dart';
 import 'package:fl_clash/xboard/features/latency/services/auto_latency_service.dart';
 import 'package:fl_clash/xboard/features/subscription/services/subscription_status_checker.dart';
 import '../widgets/ip_passport.dart';
+import '../widgets/smart_routes.dart';
 import '../widgets/quick_controls.dart';
 import '../widgets/network_check.dart';
 import 'package:fl_clash/xboard/features/auth/pages/login_page.dart';
@@ -115,6 +116,8 @@ class _XBoardHomePageState extends ConsumerState<XBoardHomePage>
           ? const Column(children: [WifiLoginNotice(), XBoardConnectButton()])
           : const XBoardConnectButton(),
       route: const NodeSelectorBar(),
+      intelligent: const SmartRoutes(),
+      desktop: Platform.isMacOS || Platform.isWindows,
       modes: const XBoardOutboundMode(),
       passport: const IpPassport(),
       notice: const Column(children:[QuickControls(),NoticeBanner()]),

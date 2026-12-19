@@ -288,4 +288,21 @@ class UpgradeGate {
   }
 }
 
-final upgradeGate = UpgradeGate();
+/// New sessions only block during the actual installer hand-off. Stale
+/// migration flags cannot prevent a normal launch, sign-in or update.
+class InstallHandoff {
+  bool handingOff = false;
+  bool get blocked => handingOff;
+  Future<void> clearLegacyReview() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final key in [UpgradeGate._manualReviewKey, UpgradeGate._reviewedBuildKey,
+        PendingUpgradeSnapshot.storageKey]) {
+        if (prefs.containsKey(key)) await prefs.remove(key);
+      }
+    } catch (_) {
+      // Obsolete flags are never consulted by the active installer.
+    }
+  }
+}
+final upgradeGate = InstallHandoff();

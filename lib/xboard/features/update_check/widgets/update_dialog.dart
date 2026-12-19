@@ -11,7 +11,6 @@ import '../services/runtime_update_bridge.dart';
 import '../services/update_installer.dart';
 import '../services/update_security.dart';
 import '../services/upgrade_review.dart';
-import '../services/upgrade_runtime.dart';
 
 class UpdateDialog extends ConsumerWidget {
   final UpdateCheckState state;
@@ -292,16 +291,17 @@ class UpdateDialog extends ConsumerWidget {
     }
 
     if (upgradeGate.blocked) {
-      inform('已有升级任务或出口复核尚未完成。');
+      inform('正在安装更新，请稍候。');
       return;
     }
     upgradeGate.handingOff = true;
     try {
-      final snapshot = await runtimeUpgradeReview(ref).capture(
+      final snapshot = PendingUpgradeSnapshot(
         fromVersion: effective.currentVersion ?? '',
-        fromBuild: effective.currentBuildNumber ?? 0,
+        fromBuildNumber: effective.currentBuildNumber ?? 0,
         targetVersion: effective.latestVersion ?? '',
-        targetBuild: effective.latestBuildNumber ?? 0,
+        targetBuildNumber: effective.latestBuildNumber ?? 0,
+        createdAt: DateTime.now(),
       );
       if (!context.mounted || ModalRoute.of(context)?.isCurrent == false) {
         return;
@@ -321,10 +321,8 @@ class UpdateDialog extends ConsumerWidget {
         snapshot: snapshot,
         userConfirmedDisconnectAndInstall: true,
       );
-    } on ReviewFailure catch (error) {
-      inform(error.message);
     } catch (_) {
-      inform('未能确认升级前的线路和订单状态，请刷新后重试。');
+      inform('安装未能启动，请检查更新包并重试。');
     } finally {
       upgradeGate.handingOff = false;
     }

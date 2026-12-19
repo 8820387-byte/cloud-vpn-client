@@ -1,5 +1,6 @@
 import 'package:fl_clash/xboard/features/shared/widgets/cloud_design.dart';
 import 'dart:io';
+import 'desktop_navigation.dart';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -43,8 +44,12 @@ class HomePage extends StatelessWidget {
             navigationItems: navigationItems,
             currentIndex: currentIndex,
           );
-          final bottomNavigationBar =
-              viewMode == ViewMode.mobile ? navigationBar : null;
+          final bottomNavigationBar = viewMode != ViewMode.mobile ? null :
+            (Platform.isWindows || Platform.isMacOS) ? Column(mainAxisSize:MainAxisSize.min,children:[
+              Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+                Text('Cloud ${globalState.packageInfo.version}'),
+                const SizedBox(width:12),const DesktopUpdate()]),navigationBar
+            ]) : navigationBar;
           final sideNavigationBar =
               viewMode != ViewMode.mobile ? navigationBar : null;
           return Theme(
@@ -201,6 +206,15 @@ class CommonNavigationBar extends ConsumerWidget {
           selectedIndex: currentIndex,
         ),
       );
+    }
+    if(Platform.isWindows || Platform.isMacOS) {
+      return DesktopNavigation(labels:navigationItems.map((e)=>_pageTitle(e.label)).toList(),
+        icons:navigationItems.map((e)=>switch(e.label){
+          PageLabel.xboard=>const Icon(Icons.waves_rounded),
+          PageLabel.plans=>const Icon(Icons.shopping_bag_outlined),
+          PageLabel.invite=>const Icon(Icons.person_outline_rounded),
+          _=>e.icon}).toList(),selected:currentIndex,
+        onPage:(index)=>globalState.appController.toPage(navigationItems[index].label));
     }
     final showLabel = ref.watch(appSettingProvider).showLabel;
     return Material(

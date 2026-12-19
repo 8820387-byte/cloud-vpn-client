@@ -97,11 +97,7 @@ class GlobalState {
   init() async {
     packageInfo = await PackageInfo.fromPlatform();
     config = await preferences.loadCloudConfig();
-    await upgradeGate.initialize(
-      packageInfo.version, int.tryParse(packageInfo.buildNumber) ?? 0,
-      config.currentProfile?.selectedMap[activeSelector(config.patchClashConfig.mode)],
-      service: isService,
-    );
+    if (!isService) await upgradeGate.clearLegacyReview();
     await AppLocalizations.load(
       utils.getLocaleForString(config.appSetting.locale) ??
           WidgetsBinding.instance.platformDispatcher.locale,

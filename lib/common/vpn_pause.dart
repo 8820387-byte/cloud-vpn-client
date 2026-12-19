@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'personal_s5.dart';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -87,6 +88,10 @@ Future<bool> switchConnection(BuildContext? context,
     bool resume = false,
     bool trustedPause = false}) async {
   if (connectionTransition.value != null) return false;
+  if (PersonalS5.active.value && (pause != null || reconnect || resume)) {
+    globalState.showNotifier('自带 S5 仅本次连接有效，请从我的账户重新连接。');
+    return false;
+  }
   final stop = globalState.isStart;
   if (trustedPause && !stop) return false;
   if ((resume && stop) || (pause != null && !stop)) return false;

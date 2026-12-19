@@ -1,4 +1,7 @@
 import '../../sessions/pair_api.dart';
+import 'package:fl_clash/common/personal_s5.dart';
+import 'package:fl_clash/controller.dart';
+import 'package:fl_clash/state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/vpn_pause.dart';
@@ -110,6 +113,7 @@ class XBoardUserAuthNotifier extends Notifier<UserAuthState> {
   }
   Future<void> handleTokenExpired() async {
     vpnPause.cancel();
+    await _stopPersonal();
     commonPrint.log('处理token过期，清除认证状态');
     _session++;
     ref.read(profileImportProvider.notifier).clearState();
@@ -361,8 +365,15 @@ class XBoardUserAuthNotifier extends Notifier<UserAuthState> {
       commonPrint.log('刷新用户详细信息出错：${e.runtimeType}');
     }
   }
+  Future<void> _stopPersonal() async {
+    if (!PersonalS5.active.value) return;
+    try { await globalState.appController.stopPersonalS5(); } catch (_) {
+      commonPrint.log('自带 S5 断开时发生错误');
+    }
+  }
   Future<void> logout() async {
     vpnPause.cancel();
+    await _stopPersonal();
     commonPrint.log('用户登出');
     _session++;
     ref.read(profileImportProvider.notifier).clearState();
