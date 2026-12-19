@@ -5,7 +5,51 @@ import 'package:flutter/foundation.dart';
 
 import 'preferences.dart';
 
-final portalRefresh = ValueNotifier<int>(0);
+final wifiLogin = WifiLoginMonitor(NetworkProtection.wifiLoginRequired);
+
+/// A missing OS response must never count as a successful sign-in.
+class WifiLoginMonitor extends ValueNotifier<bool> {
+  WifiLoginMonitor(this.read) : super(false);
+  final Future<bool?> Function() read;
+  Timer? _timer;
+  int _generation = 0;
+  static const _delays = [2, 4, 8, 16];
+
+  void cancel() {
+    ++_generation;
+    _timer?.cancel();
+  }
+
+  void schedule() {
+    cancel();
+    _timer = Timer(const Duration(milliseconds: 700), check);
+  }
+
+  Future<bool?> check({int attempt = 0}) async {
+    cancel();
+    final generation = _generation;
+    bool? pending;
+    try {
+      pending = await read().timeout(const Duration(seconds: 3));
+    } on Exception {
+      // Keep a previously visible notice if Android cannot be queried.
+    }
+    if (generation != _generation) return null;
+    if (pending != null) value = pending;
+    if (generation != _generation) return null;
+    if ((value || pending == null) && attempt < _delays.length) {
+      _timer = Timer(Duration(seconds: _delays[attempt]),
+          () => check(attempt: attempt + 1));
+    }
+    return pending;
+  }
+
+  @override
+  void dispose() {
+    cancel();
+    super.dispose();
+  }
+}
 
 enum AndroidProtection { unknown, off, always, locked }
 
@@ -22,6 +66,9 @@ class NetworkProtection {
       return AndroidProtection.unknown;
     }
   }
+
+  static Future<bool?> wifiLoginRequired() =>
+      _channel.invokeMethod<bool>('needsWifiLogin');
 
   static Future<bool> androidAction(String action) async {
     try {
@@ -73,7 +120,10 @@ class NetworkRecovery {
   Future<void> changed() async {
     final epoch = ++_epoch;
     for (var i = 0; i <= delays.length; i++) {
-      if (i > 0) await wait(Duration(seconds: delays[i - 1]));
+      if (i > 0) {
+        if (_epoch != epoch || !active()) return;
+        await wait(Duration(seconds: delays[i - 1]));
+      }
       if (_epoch != epoch || !active()) return;
       try {
         if (!await refresh()) continue;

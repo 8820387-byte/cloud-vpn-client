@@ -38,7 +38,10 @@ class UpgradeReviewNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
+        // Paint the banner after the route so its semantics remain reachable.
+        verticalDirection: VerticalDirection.up,
         children: [
+          Expanded(child: child),
           ValueListenableBuilder<String?>(
             valueListenable: upgradeGate.notice,
             builder: (context, text, _) {
@@ -62,10 +65,12 @@ class UpgradeReviewNotice extends StatelessWidget {
                             onPressed: () =>
                                 globalState.appController.reviewUpgrade(),
                             child: const Text('复核')),
+                        // This banner is above the Navigator in MaterialApp.builder.
+                        // Tooltips need its Overlay. Label the icon directly instead.
                         IconButton(
-                            tooltip: '放弃本次复核',
                             onPressed: _abandon,
-                            icon: const Icon(Icons.more_horiz)),
+                            icon: const Icon(Icons.more_horiz,
+                                semanticLabel: '放弃本次复核')),
                       ],
                     ]),
                   ),
@@ -73,7 +78,6 @@ class UpgradeReviewNotice extends StatelessWidget {
               );
             },
           ),
-          Expanded(child: child),
         ],
       );
 }

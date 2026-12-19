@@ -73,6 +73,10 @@ class TcpFallback {
         .toList();
     if (candidates.isEmpty) return false;
     pool['proxies'] = candidates;
+    if (pool.containsKey('prefer-verified')) {
+      // The Hysteria2 member has been removed in emergency TCP mode.
+      pool['prefer-verified'] = candidates.length < 3 ? candidates.length : 3;
+    }
     return true;
   }
 }

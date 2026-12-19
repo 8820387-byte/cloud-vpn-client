@@ -56,7 +56,7 @@ class UpgradeReview {
   final ExitProbe probe;
 
   static const _changed = ReviewFailure('代理或订阅已变化，请重新选择原独享加速组并重试。');
-  static const _unready = ReviewFailure('请检查登录和订阅，切到全局模式后重新选择原独享加速组。');
+  static const _unready = ReviewFailure('请检查登录和订阅，切到「安全模式」（全局），重新选择原独享线路后点「复核」。');
 
   void _requireS5(UpgradeRoute r, String? group, List<Group> live) {
     if (r.mode != Mode.global ||

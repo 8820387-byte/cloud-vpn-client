@@ -145,19 +145,23 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
     // Restrict this check to Android's own verdict for physical Wi-Fi networks.
     // It needs no location permission and never sends a probe outside the tunnel.
     @Suppress("DEPRECATION")
-    private fun needsWifiLogin(): Boolean {
+    private fun needsWifiLogin(): Boolean? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
         val cm = activityRef?.get()?.getSystemService(ConnectivityManager::class.java)
-            ?: return false
+            ?: return null
         return runCatching {
-            cm.allNetworks.any { network ->
-                val caps = cm.getNetworkCapabilities(network) ?: return@any false
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
-                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
-                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) &&
-                    !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            val physical = cm.allNetworks.mapNotNull { cm.getNetworkCapabilities(it) }
+                .filter { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) }
+            val wifi = physical.filter { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) }
+            val candidates = wifi.ifEmpty { physical }
+            when {
+                wifi.any { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) &&
+                    !it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) } -> true
+                candidates.any { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) } -> false
+                // During handover the old portal flag can disappear before validation.
+                else -> null
             }
-        }.getOrDefault(false)
+        }.getOrNull()
     }
 
     private fun openNetworkSettings(wifi: Boolean): Boolean {

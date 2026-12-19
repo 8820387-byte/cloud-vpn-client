@@ -10,12 +10,16 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/state.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:path/path.dart';
 
 class ClashCore {
   static ClashCore? _instance;
   late ClashHandlerInterface clashInterface;
+
+  @visibleForTesting
+  ClashCore.withInterface(this.clashInterface);
 
   ClashCore._internal() {
     if (Platform.isAndroid) {
@@ -143,7 +147,9 @@ class ClashCore {
   }
 
   Future<bool> refreshNetwork(DateTime changed, bool Function() current) async {
-    if (!current() || !await clashInterface.resetConnections()) return false;
+    if (!current() || !await clashInterface.resetConnections() || !current()) {
+      return false;
+    }
     final stale = (await getConnections()).where((connection) =>
         connection.metadata.network.toLowerCase() == 'udp' &&
         !connection.start.isAfter(changed));
@@ -152,7 +158,7 @@ class ClashCore {
       if (!current()) return false;
       await clashInterface.closeConnection(connection.id);
     }
-    return true;
+    return current();
   }
 
   Future<List<ExternalProvider>> getExternalProviders() async {

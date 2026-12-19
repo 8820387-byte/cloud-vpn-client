@@ -39,13 +39,29 @@ class ApplicationState extends ConsumerState<Application> {
   NetworkRecovery? _recovery;
   Set<ConnectivityResult>? _transport;
   bool _wasOffline = false;
+  AppLifecycleListener? _wifiLifecycle;
+
+  void _loginChanged() {
+    if (wifiLogin.value) {
+      _networkDebounce?.cancel();
+      _recovery?.cancel();
+      return;
+    }
+    // Android can validate a captive portal without changing transport.
+    // Only recheck an already active session, never start a stopped VPN.
+    if (!_wasOffline && mounted && globalState.isStart) _recoverNetwork();
+  }
 
   void _networkChanged(List<ConnectivityResult> results) {
     final next = results.where((r) => r != ConnectivityResult.vpn &&
         r != ConnectivityResult.none).toSet();
     final offline = next.isEmpty && !results.contains(ConnectivityResult.vpn);
     if (Platform.isAndroid) {
-      portalRefresh.value++;
+      if (offline) {
+        wifiLogin.cancel();
+      } else {
+        wifiLogin.schedule();
+      }
     }
     globalState.appController.updateLocalIp();
     globalState.appController.addCheckIpNumDebounce();
@@ -64,6 +80,10 @@ class ApplicationState extends ConsumerState<Application> {
     _wasOffline = false;
     if (!moved) return;
     LanShare.instance.stop();
+    _recoverNetwork();
+  }
+
+  void _recoverNetwork() {
     _networkDebounce?.cancel();
     _recovery?.cancel();
     final changed = DateTime.now();
@@ -72,7 +92,7 @@ class ApplicationState extends ConsumerState<Application> {
     final mode=ref.read(patchClashConfigProvider).mode;
     bool current() => mounted && globalState.isStart &&
         globalState.startTime == started && connectionTransition.value == null &&
-        vpnPause.value == null && !_wasOffline &&
+        vpnPause.value == null && !_wasOffline && !wifiLogin.value &&
         ref.read(currentProfileIdProvider)==profile &&
         ref.read(patchClashConfigProvider).mode==mode;
     if (!current()) return;
@@ -83,8 +103,8 @@ class ApplicationState extends ConsumerState<Application> {
         refresh: () => clashCore.refreshNetwork(changed, () => current() && identical(_recovery, job)),
         verify: () async {
           if (mode==Mode.direct) return true;
-          if (Platform.isAndroid && await NetworkProtection.androidAction('needsWifiLogin')) {
-            if(current()) portalRefresh.value++;
+          // Unknown Android validation alone does not rule out a working tunnel.
+          if (Platform.isAndroid && await wifiLogin.check() == true) {
             return false;
           }
           if (!current() || !identical(_recovery,job)) return false;
@@ -128,6 +148,11 @@ class ApplicationState extends ConsumerState<Application> {
   @override
   void initState() {
     super.initState();
+    if (Platform.isAndroid) {
+      wifiLogin.addListener(_loginChanged);
+      _wifiLifecycle = AppLifecycleListener(onResume: wifiLogin.schedule);
+      wifiLogin.schedule();
+    }
     _autoUpdateGroupTask();
     _autoUpdateProfilesTask();
     globalState.appController = AppController(context, ref);
@@ -372,6 +397,9 @@ class ApplicationState extends ConsumerState<Application> {
 
   @override
   Future<void> dispose() async {
+    _wifiLifecycle?.dispose();
+    wifiLogin.removeListener(_loginChanged);
+    wifiLogin.cancel();
     LanShare.instance.stop();
     _networkDebounce?.cancel();
     _recovery?.cancel();

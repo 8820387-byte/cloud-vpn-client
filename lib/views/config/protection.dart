@@ -304,52 +304,17 @@ class _EmergencyEntryState extends ConsumerState<EmergencyEntry> {
   }
 }
 
-class WifiLoginNotice extends StatefulWidget {
+class WifiLoginNotice extends StatelessWidget {
   const WifiLoginNotice({super.key});
-  @override
-  State<WifiLoginNotice> createState() => _WifiLoginNoticeState();
-}
-
-class _WifiLoginNoticeState extends State<WifiLoginNotice>
-    with WidgetsBindingObserver {
-  Timer? _timer;
-  bool _required = false;
-  int _generation = 0;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    portalRefresh.addListener(_schedule);
-    _schedule();
-  }
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        valueListenable: wifiLogin,
+        builder: (context, pending, _) =>
+            pending ? _notice(context) : const SizedBox.shrink(),
+      );
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _schedule();
-  }
-
-  void _schedule() {
-    _timer?.cancel();
-    final generation = ++_generation;
-    _timer = Timer(const Duration(milliseconds: 700), () async {
-      final required = await NetworkProtection.androidAction('needsWifiLogin');
-      if (!mounted || generation != _generation) return;
-      setState(() => _required = required);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    portalRefresh.removeListener(_schedule);
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_required) return const SizedBox.shrink();
+  Widget _notice(BuildContext context) {
     return Card(
         margin: const EdgeInsets.fromLTRB(18, 8, 18, 6),
         child: Padding(
@@ -373,18 +338,22 @@ class _WifiLoginNoticeState extends State<WifiLoginNotice>
                     child: const Text('去登录 Wi-Fi')),
                 TextButton(
                     onPressed: () async {
-                      final pending = await NetworkProtection.androidAction(
-                          'needsWifiLogin');
+                      final stopped = !globalState.isStart &&
+                          connectionTransition.value == null &&
+                          vpnPause.value == null;
+                      final pending = await wifiLogin.check();
                       if (!context.mounted) return;
-                      if (pending) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('系统仍在等待 Wi-Fi 认证。')));
+                      if (pending != false) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                            content: Text(pending == true
+                                ? '系统仍在等待 Wi-Fi 认证。'
+                                : '暂时无法确认网络状态，请稍后重试。')));
                         return;
                       }
-                      if (!globalState.isStart) {
+                      if (stopped && !globalState.isStart &&
+                          vpnPause.value == null) {
                         await switchConnection(context, resume: true);
                       }
-                      _schedule();
                     },
                     child: const Text('登录后恢复 VPN')),
               ]),

@@ -23,6 +23,7 @@ import 'common/mac_updates.dart';
 import 'common/site_routes.dart';
 import 'common/network_protection.dart';
 import 'common/tcp_fallback.dart';
+import 'common/verified_routes.dart';
 import 'common/protection_stats.dart';
 import 'xboard/features/update_check/services/upgrade_review.dart';
 import 'controller.dart';
@@ -445,6 +446,7 @@ class GlobalState {
     final routes = await SiteRoutes.load();
     await ProtectionStats.init();
     rawConfig["rule"] = [...routes.rules, ...ProtectionStats.rules, ...rules];
+    VerifiedRoutes.apply(rawConfig, profile.url);
     return rawConfig;
   }
 

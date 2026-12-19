@@ -267,6 +267,8 @@ enum ActionMethod {
   asyncTestDelay,
   getConnections,
   closeConnections,
+  // The published Go core uses this exact string for both request and reply.
+  @JsonValue('resetConnectionsMethod')
   resetConnections,
   closeConnection,
   getExternalProviders,

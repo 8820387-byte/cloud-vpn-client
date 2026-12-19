@@ -92,6 +92,13 @@ abstract class ClashHandlerInterface with ClashInterface {
   handleResult(ActionResult result) async {
     final completer = callbackCompleterMap[result.id];
     try {
+      if (result.id?.startsWith('${ActionMethod.resetConnections.name}#') ==
+          true) {
+        completer?.complete(result.method == ActionMethod.resetConnections &&
+            result.code == ResultType.success &&
+            result.data == true);
+        return;
+      }
       if (result.id?.startsWith('${ActionMethod.verifyS5Exit.name}#') == true) {
         completer?.complete(result.method == ActionMethod.verifyS5Exit &&
             result.code == ResultType.success &&
@@ -355,6 +362,7 @@ abstract class ClashHandlerInterface with ClashInterface {
   Future<bool> resetConnections() {
     return invoke<bool>(
       method: ActionMethod.resetConnections,
+      timeout: const Duration(seconds: 3),
     );
   }
 

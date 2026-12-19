@@ -1,0 +1,263 @@
+diff --git a/adapter/outboundgroup/fallback.go b/adapter/outboundgroup/fallback.go
+index d6f61348844ca88c64bd017a8bb8255dfadfe8a6..18db5e0e4362c5490486358aeb6ec14691647216 100644
+--- a/adapter/outboundgroup/fallback.go
++++ b/adapter/outboundgroup/fallback.go
+@@ -4,6 +4,7 @@ import (
+ 	"context"
+ 	"encoding/json"
+ 	"errors"
++	"sync/atomic"
+ 	"time"
+ 
+ 	"github.com/metacubex/mihomo/common/callback"
+@@ -13,13 +14,19 @@ import (
+ 	P "github.com/metacubex/mihomo/constant/provider"
+ )
+ 
+-type FallbackOption struct{}
++type FallbackOption struct {
++	// Give the leading N members the first 500ms of the startup window.
++	PreferVerified int `group:"prefer-verified,omitempty"`
++}
+ 
+ type Fallback struct {
+ 	*GroupBase
+ 	disableUDP     bool
++	preferVerified int
+ 	testUrl        string
+-	selected       string
++	selected       atomic.Pointer[string]
++	priorityUntil  time.Time
++	coldUntil      time.Time
+ 	expectedStatus string
+ }
+ 
+@@ -30,7 +37,10 @@ func (f *Fallback) Now() string {
+ 
+ // DialContext implements C.ProxyAdapter
+ func (f *Fallback) DialContext(ctx context.Context, metadata *C.Metadata) (C.Conn, error) {
+-	proxy := f.findAliveProxy(true)
++	proxy, err := f.firstDial(ctx)
++	if err != nil {
++		return nil, err
++	}
+ 	c, err := proxy.DialContext(ctx, metadata)
+ 	if err == nil {
+ 		c.AppendToChains(f)
+@@ -89,7 +99,7 @@ func (f *Fallback) MarshalJSON() ([]byte, error) {
+ 		"all":            all,
+ 		"testUrl":        f.testUrl,
+ 		"expectedStatus": f.expectedStatus,
+-		"fixed":          f.selected,
++		"fixed":          f.selection(),
+ 		"hidden":         f.Hidden(),
+ 		"icon":           f.Icon(),
+ 		"emptyFallback":  f.EmptyFallback().Name(),
+@@ -102,19 +112,79 @@ func (f *Fallback) Unwrap(metadata *C.Metadata, touch bool) C.Proxy {
+ 	return proxy
+ }
+ 
++func (f *Fallback) selection() string {
++	if p := f.selected.Load(); p != nil {
++		return *p
++	}
++	return ""
++}
++
++// A fresh proxy reports alive before the first health check. Only trust a
++// completed test for this exact URL, keeping provider order among successes.
++func (f *Fallback) measured(proxies []C.Proxy) C.Proxy {
++	if f.preferVerified > 1 && f.preferVerified <= len(proxies) {
++		// After the initial grace period, a confirmed legacy route is
++		// safer than an unmeasured primary. A successful primary always
++		// recovers its position on the next connection.
++		if time.Now().Before(f.priorityUntil) {
++			proxies = proxies[:f.preferVerified]
++		}
++		for _, p := range proxies {
++			if delay := p.LastDelayForTestUrl(f.testUrl); delay > 0 && delay < 0xffff {
++				return p
++			}
++		}
++	}
++	return nil
++}
++
++// Give the existing concurrent health checks a single bounded startup window.
++// No user requests are duplicated. The window is shared across all TCP dials.
++func (f *Fallback) firstDial(ctx context.Context) (C.Proxy, error) {
++	if f.preferVerified < 2 || f.selection() != "" || !time.Now().Before(f.coldUntil) {
++		return f.findAliveProxy(true), nil
++	}
++	proxies := f.GetProxies(true)
++	if f.preferVerified > len(proxies) {
++		return f.findAliveProxy(false), nil
++	}
++	if p := f.measured(proxies); p != nil {
++		return p, nil
++	}
++	tick := time.NewTicker(15 * time.Millisecond)
++	defer tick.Stop()
++	for {
++		select {
++		case <-ctx.Done():
++			return nil, ctx.Err()
++		case now := <-tick.C:
++			if !now.Before(f.coldUntil) || f.selection() != "" || f.measured(proxies) != nil {
++				return f.findAliveProxy(false), nil
++			}
++		}
++	}
++}
++
+ func (f *Fallback) findAliveProxy(touch bool) C.Proxy {
+ 	proxies := f.GetProxies(touch)
++	selected := f.selected.Load()
++	if selected == nil || *selected == "" {
++		if p := f.measured(proxies); p != nil {
++			return p
++		}
++	}
+ 	for _, proxy := range proxies {
+-		if len(f.selected) == 0 {
++		if selected == nil || *selected == "" {
+ 			if proxy.AliveForTestUrl(f.testUrl) {
+ 				return proxy
+ 			}
+ 		} else {
+-			if proxy.Name() == f.selected {
++			if proxy.Name() == *selected {
+ 				if proxy.AliveForTestUrl(f.testUrl) {
+ 					return proxy
+ 				} else {
+-					f.selected = ""
++					f.selected.CompareAndSwap(selected, nil)
++					selected = nil
+ 				}
+ 			}
+ 		}
+@@ -136,7 +206,7 @@ func (f *Fallback) Set(name string) error {
+ 		return errors.New("proxy not exist")
+ 	}
+ 
+-	f.selected = name
++	f.selected.Store(&name)
+ 	if !p.AliveForTestUrl(f.testUrl) {
+ 		ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond*time.Duration(5000))
+ 		defer cancel()
+@@ -148,7 +218,7 @@ func (f *Fallback) Set(name string) error {
+ }
+ 
+ func (f *Fallback) ForceSet(name string) {
+-	f.selected = name
++	f.selected.Store(&name)
+ }
+ 
+ func (f *Fallback) Providers() []P.ProxyProvider {
+@@ -176,6 +246,9 @@ func NewFallback(option GroupCommonOption, fallbackOption FallbackOption, emptyF
+ 			UsePosition:    option.UsePosition,
+ 		}),
+ 		disableUDP:     option.DisableUDP,
++		preferVerified: fallbackOption.PreferVerified,
++		priorityUntil:  time.Now().Add(500 * time.Millisecond),
++		coldUntil:      time.Now().Add(2 * time.Second),
+ 		testUrl:        option.URL,
+ 		expectedStatus: option.ExpectedStatus,
+ 	}, nil
+diff --git a/adapter/outboundgroup/verified_fallback_test.go b/adapter/outboundgroup/verified_fallback_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..0a5f960f3baf1c461675544db5d11e1befce5c50
+--- /dev/null
++++ b/adapter/outboundgroup/verified_fallback_test.go
+@@ -0,0 +1,91 @@
++package outboundgroup
++
++import (
++	"context"
++	"net/http"
++	"net/http/httptest"
++	"testing"
++	"time"
++
++	C "github.com/metacubex/mihomo/constant"
++	P "github.com/metacubex/mihomo/constant/provider"
++)
++
++func TestVerifiedFallback(t *testing.T) {
++	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		w.WriteHeader(http.StatusNoContent)
++	}))
++	defer srv.Close()
++	first, next, extra := namedProxy("first"), namedProxy("next"), namedProxy("extra")
++	build := func(count int) *Fallback {
++		opt := GroupCommonOption{Name: "auto", URL: srv.URL}
++		f, err := NewFallback(opt, FallbackOption{PreferVerified: count}, namedProxy("COMPATIBLE"), []P.ProxyProvider{&fakeProvider{name: "list", proxies: []C.Proxy{first, next, extra}}})
++		if err != nil {
++			t.Fatal(err)
++		}
++		return f
++	}
++	measure := func(p C.Proxy, url string) {
++		if _, err := p.URLTest(context.Background(), url, nil); err != nil {
++			t.Fatal(err)
++		}
++	}
++	f := build(2)
++	measure(extra, srv.URL)
++	measure(next, srv.URL+"/different")
++	if f.Now() != "first" {
++		t.Fatal("only the configured URL and leading members qualify")
++	}
++	ctx, cancel := context.WithCancel(context.Background())
++	cancel()
++	if _, err := f.firstDial(ctx); err != context.Canceled {
++		t.Fatal("expected cancellation")
++	}
++	expired := build(2)
++	expired.coldUntil = time.Now().Add(-time.Millisecond)
++	expired.priorityUntil = expired.coldUntil
++	if p, err := expired.firstDial(context.Background()); err != nil || p.Name() != "extra" {
++		t.Fatal("verified later backup did not take over after grace period")
++	}
++	watched := make(chan C.Proxy, 1)
++	go func() { p, _ := f.firstDial(context.Background()); watched <- p }()
++	time.Sleep(25 * time.Millisecond)
++	measure(next, srv.URL)
++	select {
++	case p := <-watched:
++		if p == nil || p.Name() != "next" {
++			t.Fatal("first TCP dial lost race to unmeasured route")
++		}
++	case <-time.After(time.Second):
++		t.Fatal("did not notice a successful probe")
++	}
++	if f.Now() != "next" {
++		t.Fatal("confirmed backup was ignored")
++	}
++	if build(0).Now() != "first" || build(4).Now() != "first" {
++		t.Fatal("default or invalid opt-in changed")
++	}
++	f.ForceSet("first")
++	if f.Now() != "first" {
++		t.Fatal("manual override lost")
++	}
++	f.ForceSet("")
++	if f.Now() != "next" {
++		t.Fatal("manual override leaked")
++	}
++	measure(first, srv.URL)
++	if f.Now() != "first" {
++		t.Fatal("priority not restored")
++	}
++}
++
++func TestVerifiedFallbackParser(t *testing.T) {
++	proxies := map[string]C.Proxy{"COMPATIBLE": namedProxy("COMPATIBLE"), "A": namedProxy("A"), "B": namedProxy("B")}
++	f, err := ParseProxyGroup(map[string]any{"name": "QA", "type": "fallback", "proxies": []any{"A", "B"}, "prefer-verified": 2}, proxies, map[string]P.ProxyProvider{}, nil, nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if f.(*Fallback).preferVerified != 2 {
++		t.Fatal("option was not parsed")
++	}
++}

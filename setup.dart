@@ -218,11 +218,33 @@ class Build {
     return sha256.convert(await stream.reduce((a, b) => a + b)).toString();
   }
 
+  // Keep the upstream submodule pinned. Apply the reviewed delta exactly once
+  // for both CI and local release builds, and fail on a different checkout.
+  static Future<void> prepareFallback() async {
+    final dir = join(_coreDir, 'Clash.Meta');
+    final patch = join(_coreDir, 'verified-fallback.patch');
+    Future<ProcessResult> git(List<String> args) =>
+        Process.run('git', args, workingDirectory: dir);
+    final head = await git(['rev-parse', 'HEAD']);
+    if (head.exitCode != 0 ||
+        head.stdout.toString().trim() !=
+            'fea29264f541cba170bb8b7dda84697aa1dbcc3b') {
+      throw StateError('Initialize the pinned Clash.Meta submodule first');
+    }
+    final reverse = ['apply', '--check', '--reverse', patch];
+    if ((await git(reverse)).exitCode == 0) return;
+    final result = await git(['apply', patch]);
+    if (result.exitCode != 0 || (await git(reverse)).exitCode != 0) {
+      throw StateError('Cannot prepare verified fallback: ${result.stderr}');
+    }
+  }
+
   static Future<List<String>> buildCore({
     required Mode mode,
     required Target target,
     Arch? arch,
   }) async {
+    await prepareFallback();
     final isLib = mode == Mode.lib;
 
     final items = buildItems.where(
