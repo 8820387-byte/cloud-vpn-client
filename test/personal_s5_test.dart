@@ -198,7 +198,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
         home: PersonalS5Form(
             remaining: '12 GB',
-            start: (ip, port, user, pw, tls, udp) async {
+            start: (ip, port, user, pw, tls, udp, approvePlain) async {
               calls++;
               PersonalS5.active.value = true;
             },

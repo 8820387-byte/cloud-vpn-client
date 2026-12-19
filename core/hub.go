@@ -209,6 +209,7 @@ func handleAsyncTestDelay(paramsString string, fn func(string)) {
 
 		delay, err := proxy.URLTest(ctx, testUrl, expectedStatus)
 		if err != nil || delay == 0 {
+			delayData.Issue = personalProbeIssue(params.ProxyName, err)
 			delayData.Value = -1
 			data, _ := json.Marshal(delayData)
 			fn(string(data))

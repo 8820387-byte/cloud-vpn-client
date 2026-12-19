@@ -38,11 +38,14 @@ extension PersonalS5Controller on AppController {
     return SetupParams(
       config: session.build(original.config),
       selectedMap: {for (final g in PersonalS5.selectors) g: PersonalS5.pool},
-      testUrl: PersonalS5.probe,
+      testUrl: session.testUrl,
     );
   }
 
-  Future<void> startPersonalS5(PersonalS5 session) async {
+  Future<void> startPersonalS5(
+    PersonalS5 session,
+    Future<bool> Function() approvePlain,
+  ) async {
     if (_personal != null ||
         _stoppingS5 != null ||
         globalState.isStart ||
@@ -64,7 +67,8 @@ extension PersonalS5Controller on AppController {
       _checkPersonal(session);
     }
 
-    try {
+    Future<List<String>> loadPaths() async {
+      current();
       await _applyProfile();
       current();
       if (_appliedProfileId != _ref.read(currentProfileIdProvider) ||
@@ -82,21 +86,38 @@ extension PersonalS5Controller on AppController {
           })) {
         throw const S5Issue('加速路径校验未通过。');
       }
-      Future<bool> available(String name) async {
-        try {
-          final delay = await clashCore
-              .getDelay(PersonalS5.probe, name)
-              .timeout(const Duration(seconds: 9));
-          return delay.name == name && (delay.value ?? -1) > 0;
-        } catch (_) {
-          return false;
-        }
-      }
+      return paths.map((path) => path.name).toList();
+    }
 
-      final ok = await Future.wait(paths.map((p) => available(p.name)));
-      current();
-      if (!ok.contains(true) || !await available(PersonalS5.pool)) {
-        throw const S5Issue('没有可用路径，请检查 S5 地址、账号、密码和 TLS 选项。');
+    Future<String?> check(String name) =>
+        clashCore.probeS5(session.testUrl, name, PersonalS5.probeTimeout);
+    try {
+      await session.resolveEndpoint();
+      if (session.detecting) {
+        final paths = await loadPaths();
+        current();
+        final results = await Future.wait(paths.map(check));
+        current();
+        await session.finishDetection(results, approvePlain);
+      }
+      for (final url in [PersonalS5.probe, PersonalS5.alternateProbe]) {
+        session.testUrl = url;
+        final paths = await loadPaths();
+        current();
+        var results = await Future.wait(paths.map(check));
+        current();
+        if (results.contains(null)) {
+          final groupError = await check(PersonalS5.pool);
+          if (groupError == null) break;
+          results = [groupError];
+        }
+        if (url == PersonalS5.probe &&
+            results.every(
+              (e) => e == 'target' || e == 'timeout' || e == 'unknown',
+            )) {
+          continue;
+        }
+        throw PersonalS5.failure(results, tls: session.tls);
       }
       current();
       await updateStatus(true, personal: session);

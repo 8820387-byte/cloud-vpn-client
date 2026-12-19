@@ -224,6 +224,22 @@ class ClashCore {
     return Delay.fromJson(json.decode(data));
   }
 
+  Future<String?> probeS5(String url, String name, Duration timeout) async {
+    try {
+      final jsonData = await clashInterface
+          .asyncTestDelay(url, name, timeout: timeout)
+          .timeout(timeout + const Duration(seconds: 2));
+      final result = json.decode(jsonData) as Map;
+      if (result['name'] != name || result['url'] != url) return 'unknown';
+      if ((result['value'] as int) > 0) return null;
+      return result['issue'] as String? ?? 'timeout';
+    } on TimeoutException {
+      return 'timeout';
+    } catch (_) {
+      return 'unknown';
+    }
+  }
+
   Future<Map<String, dynamic>> getConfig(String id) async {
     final profilePath = await appPath.getProfilePath(id);
     final res = await clashInterface.getConfig(profilePath);

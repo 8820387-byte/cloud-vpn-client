@@ -17,20 +17,27 @@ class S5Issue implements Exception {
 class PersonalS5 {
   static const pool = '自带 S5 · 自动加速';
   static const probe = 'https://www.gstatic.com/generate_204';
+  static const alternateProbe = 'https://cp.cloudflare.com/generate_204';
+  static const probeTimeout = Duration(seconds: 10);
+  String testUrl = probe;
   static const selectors = ['Cloud', 'GLOBAL'];
   static const _hosts = {'api.lmtcloud.xyz', 'api2.lmtcloud.xyz'};
   static const _areas = {20453: '🇯🇵 日本', 20454: '🇺🇸 美国'};
   static final active = ValueNotifier<bool>(false);
-  final String _ip, _user, _password, _binding;
+  final String _host, _user, _password, _binding;
+  String? _pinned;
   final int _port;
-  final bool tls, udp;
+  bool? _tls;
+  bool get detecting => _tls == null;
+  bool get tls => _tls ?? true;
+  final bool udp;
   PersonalS5._(
     this._binding,
-    this._ip,
+    this._host,
     this._port,
     this._user,
     this._password,
-    this.tls,
+    this._tls,
     this.udp,
   );
 
@@ -64,6 +71,58 @@ class PersonalS5 {
         !(a == 203 && c == 0 && d == 113);
   }
 
+  static String _validateHost(String input) {
+    final host = input.trim().toLowerCase();
+    if (publicIp(host)) return host;
+    final domain =
+        host.endsWith('.') ? host.substring(0, host.length - 1) : host;
+    final parts = domain.split('.');
+    final label = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
+    if (domain.length > 253 ||
+        parts.length < 2 ||
+        !parts.every(label.hasMatch) ||
+        !RegExp(r'^(?:[a-z]{2,63}|xn--[a-z0-9-]+)$').hasMatch(parts.last) ||
+        const {
+          'local',
+          'localhost',
+          'internal',
+          'lan',
+          'home',
+          'arpa',
+          'onion',
+          'invalid',
+          'test',
+          'example',
+        }.contains(parts.last)) {
+      throw const S5Issue('请填写公网 IPv4 或域名。端口单独填写，地址中请去掉协议、路径和账号。');
+    }
+    return domain;
+  }
+
+  // Only a numeric address goes to the upstream dialer. A reconfiguration or
+  // change of ingress must not trigger a second lookup of the user's endpoint.
+  Future<void> resolveEndpoint({
+    Future<List<InternetAddress>> Function(String)? lookup,
+  }) async {
+    if (publicIp(_host) || _pinned != null) return;
+    final List<InternetAddress> addresses;
+    try {
+      addresses = await (lookup != null
+              ? lookup(_host)
+              : InternetAddress.lookup(
+                  _host,
+                  type: InternetAddressType.IPv4,
+                ))
+          .timeout(const Duration(seconds: 6));
+    } catch (_) {
+      throw const S5Issue('无法解析 S5 域名，请检查拼写和网络，或填写服务商提供的公网 IPv4。');
+    }
+    if (addresses.isEmpty || !addresses.every((a) => publicIp(a.address))) {
+      throw const S5Issue('S5 域名必须只解析到公网 IPv4。请检查地址和本机 DNS。');
+    }
+    _pinned ??= addresses.first.address;
+  }
+
   factory PersonalS5.create({
     required String id,
     required String source,
@@ -71,12 +130,24 @@ class PersonalS5 {
     required String port,
     required String user,
     required String password,
-    required bool tls,
+    required bool? tls,
     required bool udp,
   }) {
-    final host = ip.trim();
+    final host = _validateHost(ip);
+    final number = _validateDetails(port, user, password);
+    return PersonalS5._(
+      _key(id, source),
+      host,
+      number,
+      user,
+      password,
+      tls,
+      udp,
+    );
+  }
+
+  static int _validateDetails(String port, String user, String password) {
     final number = int.tryParse(port.trim());
-    if (!publicIp(host)) throw const S5Issue('请填写 S5 服务商提供的公网 IPv4 地址。');
     if (number == null ||
         number < 1 ||
         number > 65535 ||
@@ -91,15 +162,50 @@ class PersonalS5 {
         )) {
       throw const S5Issue('用户名和密码请同时填写或同时留空，每项最长 255 字节。');
     }
-    return PersonalS5._(
-      _key(id, source),
-      host,
-      number,
-      user,
-      password,
-      tls,
-      udp,
-    );
+    return number;
+  }
+
+  static S5Issue failure(Iterable<String?> issues, {required bool? tls}) {
+    if (issues.contains('auth')) {
+      return const S5Issue('代理拒绝了身份验证。请核对用户名、密码、会话是否过期，以及服务商的 IP 白名单。');
+    }
+    if (issues.contains('tls')) {
+      return const S5Issue('TLS 握手或证书验证失败。请优先填写服务商的域名。普通 SOCKS5 请选择自动识别。');
+    }
+    if (issues.contains('protocol')) {
+      return S5Issue(
+        tls == false
+            ? '未收到 SOCKS5 响应。请核对端口或改用自动识别。'
+            : '未识别出 SOCKS5 服务。请核对代理协议和端口，HTTP 代理无法使用。',
+      );
+    }
+    if (issues.contains('target')) {
+      return const S5Issue('代理未能通过 HTTPS 检测。请检查服务商是否允许访问外部网站。');
+    }
+    if (issues.contains('dial')) {
+      return const S5Issue('Cloud 入口无法连到代理，请检查地址、端口、白名单和代理是否在线。');
+    }
+    if (issues.contains('timeout')) {
+      return const S5Issue('代理响应超时。请检查网络、端口或稍后重试。');
+    }
+    return const S5Issue('未能确认可用的 SOCKS5 连接。请检查代理地址、端口和协议。');
+  }
+
+  Future<void> finishDetection(
+    List<String?> results,
+    Future<bool> Function() approvePlain,
+  ) async {
+    if (!detecting) throw const S5Issue('连接方式已改变，请重新检测。');
+    if (results.contains('secure')) {
+      _tls = true;
+    } else if (results.contains('plain') && !results.contains('tls')) {
+      if (!await approvePlain()) {
+        throw const S5Issue('已取消普通 SOCKS5 连接，没有向代理发送账号和密码。');
+      }
+      _tls = false;
+    } else {
+      throw failure(results, tls: null);
+    }
   }
 
   bool belongs(String id, String url) {
@@ -195,19 +301,24 @@ class PersonalS5 {
 
   // Every candidate goes through a paid dialer to the same SOCKS endpoint.
   Map<String, dynamic> build(Map<String, dynamic> input) {
+    final address = _pinned ?? _host;
+    if (!publicIp(address)) throw const S5Issue('尚未验证 S5 域名，请重新检测。');
     final edges = _edges(input);
     final routes = <Map<String, dynamic>>[
       for (var i = 1; i <= edges.length; i++)
         {
           'name': '自带 S5 · 路径 $i',
           'type': 'socks5',
-          'server': _ip,
+          'server': address,
+          'cloud-personal': true,
+          if (detecting) 'cloud-detect': true,
+          if (tls && _pinned != null) 'cloud-server-name': _host,
           'port': _port,
-          if (_user.isNotEmpty) 'username': _user,
-          if (_password.isNotEmpty) 'password': _password,
+          if (!detecting && _user.isNotEmpty) 'username': _user,
+          if (!detecting && _password.isNotEmpty) 'password': _password,
           'tls': tls,
           'skip-cert-verify': false,
-          'udp': udp,
+          'udp': udp && !detecting,
           'dialer-proxy': edges[i - 1]['name'],
         },
     ];
@@ -253,11 +364,11 @@ class PersonalS5 {
           'type': 'url-test',
           'hidden': true,
           'proxies': testNames,
-          'url': probe,
+          'url': testUrl,
           'interval': 300,
           'lazy': true,
           'expected-status': '204',
-          'timeout': 6500,
+          'timeout': probeTimeout.inMilliseconds,
           'tolerance': 80,
         },
       ],
@@ -290,4 +401,89 @@ class PersonalS5 {
 
   @override
   String toString() => 'PersonalS5(redacted)';
+}
+
+class S5Import {
+  final String host, port, user, password;
+  final bool? tls;
+  const S5Import._(this.host, this.port, this.user, this.password, this.tls);
+  static const invalid = S5Issue(
+    '未识别到单条 SOCKS5 信息。支持地址:端口:用户名:密码或 socks5:// 链接。',
+  );
+
+  static S5Import parse(String input) {
+    try {
+      var s = input.trim();
+      if (s.isEmpty || s.length > 2400 || s.contains(RegExp(r'[\r\n\x00]'))) {
+        throw invalid;
+      }
+      bool? tls;
+      final scheme = RegExp(r'^([A-Za-z][A-Za-z0-9+.-]*)://').firstMatch(s);
+      if (scheme != null) {
+        tls = switch (scheme[1]!.toLowerCase()) {
+          'socks5' || 'socks5h' || 'socks' => false,
+          'socks5s' || 'socks5+tls' => true,
+          _ => throw invalid,
+        };
+        s = s.substring(scheme.end);
+        if (s.endsWith('/')) s = s.substring(0, s.length - 1);
+        if (s.contains(RegExp(r'[/?#\s]'))) throw invalid;
+      }
+      S5Import parts(
+        String host,
+        String port, [
+        String user = '',
+        String pass = '',
+      ]) {
+        final address = PersonalS5._validateHost(host);
+        if (scheme != null) {
+          user = Uri.decodeComponent(user);
+          pass = Uri.decodeComponent(pass);
+        }
+        final number = PersonalS5._validateDetails(port, user, pass);
+        return S5Import._(address, '$number', user, pass, tls);
+      }
+
+      final pair = RegExp(r'^([^:@\s]+):([0-9]{1,5})$');
+      final at = s.lastIndexOf('@');
+      if (at > 0) {
+        final dest = pair.firstMatch(s.substring(at + 1));
+        final auth = s.substring(0, at);
+        final split = auth.indexOf(':');
+        if (dest != null && split > 0 && !auth.contains('@') &&
+            (scheme != null || split == auth.lastIndexOf(':'))) {
+          return parts(
+            dest[1]!,
+            dest[2]!,
+            auth.substring(0, split),
+            auth.substring(split + 1),
+          );
+        }
+      }
+      final basic = pair.firstMatch(s);
+      if (basic != null) return parts(basic[1]!, basic[2]!);
+      final row = RegExp(
+        r'^([^:@\s]+):([0-9]{1,5})[:@]([^:\s]+):(.+)$',
+      ).firstMatch(s);
+      if (row != null) return parts(row[1]!, row[2]!, row[3]!, row[4]!);
+      if (scheme == null) {
+        final words = s.split(RegExp(r'\s+'));
+        if (words.length == 4) {
+          return parts(words[0], words[1], words[2], words[3]);
+        }
+        final back = RegExp(
+          r'^([^:@\s]+):([^:@\s]+):([^:@\s]+):([0-9]{1,5})$',
+        ).firstMatch(s);
+        if (back != null) return parts(back[3]!, back[4]!, back[1]!, back[2]!);
+      }
+      throw invalid;
+    } on S5Issue {
+      rethrow;
+    } catch (_) {
+      throw invalid;
+    }
+  }
+
+  @override
+  String toString() => 'S5Import(redacted)';
 }

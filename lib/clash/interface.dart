@@ -22,7 +22,8 @@ mixin ClashInterface {
 
   FutureOr<Result> getConfig(String path);
 
-  Future<String> asyncTestDelay(String url, String proxyName);
+  Future<String> asyncTestDelay(String url, String proxyName,
+      {Duration timeout = httpTimeoutDuration});
 
   FutureOr<String> updateConfig(UpdateParams updateParams);
 
@@ -420,18 +421,17 @@ abstract class ClashHandlerInterface with ClashInterface {
   }
 
   @override
-  Future<String> asyncTestDelay(String url, String proxyName) {
+  Future<String> asyncTestDelay(String url, String proxyName,
+      {Duration timeout = httpTimeoutDuration}) {
     final delayParams = {
       "proxy-name": proxyName,
-      "timeout": httpTimeoutDuration.inMilliseconds,
+      "timeout": timeout.inMilliseconds,
       "test-url": url,
     };
     return invoke<String>(
       method: ActionMethod.asyncTestDelay,
       data: json.encode(delayParams),
-      timeout: Duration(
-        milliseconds: 6000,
-      ),
+      timeout: timeout + const Duration(seconds: 1),
       onTimeout: () {
         return json.encode(
           Delay(

@@ -261,3 +261,155 @@ index 0000000000000000000000000000000000000000..0a5f960f3baf1c461675544db5d11e1b
 +		t.Fatal("option was not parsed")
 +	}
 +}
+diff --git a/adapter/outbound/socks5.go b/adapter/outbound/socks5.go
+index 7f3f111fe56cea3a467e5f1c7012053b6c040a30..71c51cc77c3be5918335e5c8eaf130ef9abaeca5 100644
+--- a/adapter/outbound/socks5.go
++++ b/adapter/outbound/socks5.go
+@@ -8,6 +8,7 @@ import (
+ 	"net"
+ 	"net/netip"
+ 	"strconv"
++	"time"
+ 
+ 	N "github.com/metacubex/mihomo/common/net"
+ 	"github.com/metacubex/mihomo/component/ca"
+@@ -29,6 +30,11 @@ type Socks5 struct {
+ 
+ type Socks5Option struct {
+ 	BasicOption
++	// Personal SOCKS sessions dial a validated numeric address. Preserve the
++	// original DNS identity for both SNI and normal certificate verification.
++	Personal       bool   `proxy:"cloud-personal,omitempty"`
++	Detect         bool   `proxy:"cloud-detect,omitempty"`
++	PersonalName   string `proxy:"cloud-server-name,omitempty"`
+ 	Name           string `proxy:"name"`
+ 	Server         string `proxy:"server"`
+ 	Port           int    `proxy:"port"`
+@@ -43,6 +49,60 @@ type Socks5Option struct {
+ 	PrivateKey     string `proxy:"private-key,omitempty"`
+ }
+ 
++var (
++	ErrPersonalTLS    = errors.New("personal SOCKS TLS handshake failed")
++	ErrPersonalDial   = errors.New("personal SOCKS dial failed")
++	ErrPersonalHello  = errors.New("personal SOCKS negotiation failed")
++	ErrPersonalSecure = errors.New("verified SOCKS over TLS")
++	ErrPersonalPlain  = errors.New("plain SOCKS confirmed")
++)
++
++// Send only the SOCKS method negotiation, never authentication or CONNECT.
++// The marker errors stop the caller's HTTP probe before any traffic is sent.
++func personalGreeting(c net.Conn, result error) error {
++	if _, err := c.Write([]byte{5, 2, 0, 2}); err != nil {
++		return err
++	}
++	var reply [2]byte
++	if _, err := io.ReadFull(c, reply[:]); err != nil {
++		return err
++	}
++	if reply[0] != 5 || (reply[1] != 0 && reply[1] != 2 && reply[1] != 255) {
++		return ErrPersonalHello
++	}
++	return result
++}
++
++func (ss *Socks5) detectPersonal(ctx context.Context, c net.Conn) error {
++	if ss.tlsConfig == nil || ss.skipCertVerify || ss.user != "" || ss.pass != "" || ss.option.DialerProxy == "" {
++		return ErrPersonalHello
++	}
++	tc := tls.Client(c, ss.tlsConfig)
++	first, cancel := context.WithTimeout(ctx, 4*time.Second)
++	defer cancel()
++	if err := tc.HandshakeContext(first); err == nil {
++		_ = tc.SetDeadline(time.Now().Add(3 * time.Second))
++		return personalGreeting(tc, ErrPersonalSecure)
++	} else {
++		var invalid *tls.CertificateVerificationError
++		if errors.As(err, &invalid) || len(tc.ConnectionState().PeerCertificates) > 0 {
++			return ErrPersonalTLS
++		}
++	}
++	_ = c.Close()
++	plain, err := ss.dialer.DialContext(ctx, "tcp", ss.addr)
++	if err != nil {
++		return ErrPersonalDial
++	}
++	defer plain.Close()
++	until := time.Now().Add(3 * time.Second)
++	if end, ok := ctx.Deadline(); ok && end.Before(until) {
++		until = end
++	}
++	_ = plain.SetDeadline(until)
++	return personalGreeting(plain, ErrPersonalPlain)
++}
++
+ // StreamConnContext implements C.ProxyAdapter
+ func (ss *Socks5) StreamConnContext(ctx context.Context, c net.Conn, metadata *C.Metadata) (net.Conn, error) {
+ 	if ss.tls {
+@@ -50,6 +110,9 @@ func (ss *Socks5) StreamConnContext(ctx context.Context, c net.Conn, metadata *C
+ 		err := cc.HandshakeContext(ctx)
+ 		c = cc
+ 		if err != nil {
++			if ss.option.Personal {
++				return nil, fmt.Errorf("%w: %w", ErrPersonalTLS, err)
++			}
+ 			return nil, fmt.Errorf("%s connect error: %w", ss.addr, err)
+ 		}
+ 	}
+@@ -62,6 +125,9 @@ func (ss *Socks5) StreamConnContext(ctx context.Context, c net.Conn, metadata *C
+ 		}
+ 	}
+ 	if _, err := ss.clientHandshakeContext(ctx, c, serializesSocksAddr(metadata), socks5.CmdConnect, user); err != nil {
++		if ss.option.Personal {
++			return nil, fmt.Errorf("%w: %w", ErrPersonalHello, err)
++		}
+ 		return nil, err
+ 	}
+ 	return c, nil
+@@ -71,6 +137,9 @@ func (ss *Socks5) StreamConnContext(ctx context.Context, c net.Conn, metadata *C
+ func (ss *Socks5) DialContext(ctx context.Context, metadata *C.Metadata) (_ C.Conn, err error) {
+ 	c, err := ss.dialer.DialContext(ctx, "tcp", ss.addr)
+ 	if err != nil {
++		if ss.option.Personal {
++			return nil, fmt.Errorf("%w: %w", ErrPersonalDial, err)
++		}
+ 		return nil, fmt.Errorf("%s connect error: %w", ss.addr, err)
+ 	}
+ 
+@@ -78,6 +147,9 @@ func (ss *Socks5) DialContext(ctx context.Context, metadata *C.Metadata) (_ C.Co
+ 		safeConnClose(c, err)
+ 	}(c)
+ 
++	if ss.option.Personal && ss.option.Detect {
++		return nil, ss.detectPersonal(ctx, c)
++	}
+ 	c, err = ss.StreamConnContext(ctx, c, metadata)
+ 	if err != nil {
+ 		return nil, err
+@@ -139,6 +211,9 @@ func (ss *Socks5) ListenPacketContext(ctx context.Context, metadata *C.Metadata)
+ 		bindUDPAddr.IP = serverAddr.IP
+ 	}
+ 
++	if ss.option.Personal && bindUDPAddr.IP.String() != ss.option.Server {
++		return nil, errors.New("unexpected personal SOCKS UDP relay")
++	}
+ 	pc, err := ss.dialer.ListenPacket(ctx, "udp", "", bindUDPAddr.AddrPort())
+ 	if err != nil {
+ 		return
+@@ -173,11 +248,15 @@ func (ss *Socks5) clientHandshakeContext(ctx context.Context, c net.Conn, addr s
+ func NewSocks5(option Socks5Option) (*Socks5, error) {
+ 	var tlsConfig *tls.Config
+ 	if option.TLS {
++		identity := option.Server
++		if option.Personal && option.PersonalName != "" {
++			identity = option.PersonalName
++		}
+ 		var err error
+ 		tlsConfig, err = ca.GetTLSConfig(ca.Option{
+ 			TLSConfig: &tls.Config{
+ 				InsecureSkipVerify: option.SkipCertVerify,
+-				ServerName:         option.Server,
++				ServerName:         identity,
+ 			},
+ 			Fingerprint:    option.Fingerprint,
+ 			NameCertVerify: option.NameCertVerify,
