@@ -11,14 +11,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/xboard/features/invite/providers/invite_provider.dart';
 import 'package:fl_clash/xboard/features/invite/widgets/user_menu_widget.dart';
-import 'package:fl_clash/xboard/features/invite/widgets/error_card.dart';
-import 'package:fl_clash/xboard/features/invite/widgets/invite_rules_card.dart';
-import 'package:fl_clash/xboard/features/invite/widgets/invite_qr_card.dart';
-import 'package:fl_clash/xboard/features/invite/widgets/invite_stats_card.dart';
-import 'package:fl_clash/xboard/features/invite/widgets/wallet_details_card.dart';
-import 'package:fl_clash/xboard/features/invite/widgets/commission_history_card.dart';
+
+import '../referral_card.dart';
 
 class InvitePage extends ConsumerStatefulWidget {
   const InvitePage({super.key});
@@ -28,6 +23,7 @@ class InvitePage extends ConsumerStatefulWidget {
 }
 
 class _InvitePageState extends ConsumerState<InvitePage> with PageMixin {
+  GlobalKey<ReferralCardState> _rewards = GlobalKey<ReferralCardState>();
   @override
   List<Widget> get actions {
     return [
@@ -48,13 +44,10 @@ class _InvitePageState extends ConsumerState<InvitePage> with PageMixin {
       fireImmediately: true,
     );
 
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      await ref.read(inviteProvider.notifier).refresh();
-      if (!mounted) return;
-      final inviteState = ref.read(inviteProvider);
-      if (!inviteState.hasInviteData || inviteState.inviteData!.codes.isEmpty) {
-        await ref.read(inviteProvider.notifier).generateInviteCode();
+    ref.listenManual(xboardUserProvider.select((s) => s.email),
+        (before, after) {
+      if (before != after && mounted) {
+        setState(() => _rewards = GlobalKey<ReferralCardState>());
       }
     });
   }
@@ -65,7 +58,9 @@ class _InvitePageState extends ConsumerState<InvitePage> with PageMixin {
         ref.watch(currentProfileProvider.select((p) => p?.subscriptionInfo));
     return Scaffold(
       body: RefreshIndicator(
-        onRefresh: () => ref.read(inviteProvider.notifier).refresh(),
+        onRefresh: () async {
+          await _rewards.currentState?.refresh();
+        },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
@@ -97,7 +92,9 @@ class _InvitePageState extends ConsumerState<InvitePage> with PageMixin {
                                 MaterialPageRoute(
                                     builder: (_) => const ProtectionPage())),
                             () => Navigator.push(
-                                context, MaterialPageRoute(builder: (_) => const SessionPage())),
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => const SessionPage())),
                           ]),
                       const SizedBox(height: 16),
                       if (quota != null && quota.total > 0) ...[
@@ -107,24 +104,7 @@ class _InvitePageState extends ConsumerState<InvitePage> with PageMixin {
                             subscriptionInfo: ref.subscriptionInfo),
                         const SizedBox(height: 16),
                       ],
-                      const ErrorCard(),
-                      const Card(
-                          child: ExpansionTile(
-                              leading: Icon(Icons.card_giftcard_rounded),
-                              title: Text('邀请好友与奖励'),
-                              childrenPadding:
-                                  EdgeInsets.fromLTRB(12, 0, 12, 15),
-                              children: [
-                            InviteRulesCard(),
-                            SizedBox(height: 16),
-                            InviteQrCard(),
-                            SizedBox(height: 16),
-                            InviteStatsCard(),
-                            SizedBox(height: 16),
-                            WalletDetailsCard(),
-                            SizedBox(height: 16),
-                            CommissionHistoryCard(),
-                          ])),
+                      ReferralCard(key: _rewards),
                     ],
                   ))),
         ),

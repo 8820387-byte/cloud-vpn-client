@@ -18,16 +18,12 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.ContextCompat.getSystemService
 import androidx.core.content.FileProvider
-import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
-import androidx.core.graphics.drawable.IconCompat
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
 import com.follow.clash.FlClashApplication
 import com.follow.clash.GlobalState
-import com.follow.clash.R
 import com.follow.clash.RunState
 import com.follow.clash.extensions.awaitResult
-import com.follow.clash.extensions.getActionIntent
 import com.follow.clash.extensions.getBase64
 import com.follow.clash.models.Package
 import com.google.gson.Gson
@@ -51,7 +47,6 @@ import java.util.zip.ZipFile
 class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware {
 
     private var activityRef: WeakReference<Activity>? = null
-    private val wifiTrust = WifiTrust()
 
     private lateinit var channel: MethodChannel
 
@@ -128,23 +123,12 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         scope = CoroutineScope(Dispatchers.Default)
         channel = MethodChannel(flutterPluginBinding.binaryMessenger, "app")
         channel.setMethodCallHandler(this)
-    }
-
-    private fun initShortcuts(label: String) {
-        val shortcut = ShortcutInfoCompat.Builder(FlClashApplication.getAppContext(), "toggle")
-            .setShortLabel(label)
-            .setIcon(
-                IconCompat.createWithResource(
-                    FlClashApplication.getAppContext(),
-                    R.mipmap.ic_launcher_round
-                )
-            )
-            .setIntent(FlClashApplication.getAppContext().getActionIntent("CHANGE"))
-            .build()
-        ShortcutManagerCompat.setDynamicShortcuts(
-            FlClashApplication.getAppContext(),
-            listOf(shortcut)
-        )
+        // Retire the old launcher action on upgrade. Leave unrelated actions intact.
+        runCatching {
+            val context = flutterPluginBinding.applicationContext
+            ShortcutManagerCompat.removeDynamicShortcuts(context, listOf("toggle"))
+            ShortcutManagerCompat.disableShortcuts(context, listOf("toggle"), null)
+        }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -190,8 +174,6 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                 GlobalState.getCurrentVPNPlugin()?.protectionState() ?: "unknown"
             )
             "needsWifiLogin" -> result.success(needsWifiLogin())
-            "wifiFingerprint" -> result.success(wifiTrust.identify(activityRef?.get()))
-            "requestWifiAccess" -> wifiTrust.request(activityRef?.get(), result)
             "openWifiSettings" -> result.success(openNetworkSettings(true))
             "openVpnSettings" -> result.success(openNetworkSettings(false))
             "moveTaskToBack" -> {
@@ -205,10 +187,6 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                 result.success(true)
             }
 
-            "initShortcuts" -> {
-                initShortcuts(call.arguments as String)
-                result.success(true)
-            }
 
             "getPackages" -> {
                 scope.launch {
@@ -666,7 +644,6 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
     }
 
     override fun onDetachedFromActivity() {
-        wifiTrust.finish(null)
         vpnCallBack?.invoke(false)
         vpnCallBack = null
         channel.invokeMethod("exit", null)
@@ -689,10 +666,6 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         permissions: Array<String>,
         grantResults: IntArray
     ): Boolean {
-        if (requestCode == 1003) {
-            wifiTrust.finish(activityRef?.get())
-            return true
-        }
         if (requestCode == NOTIFICATION_PERMISSION_REQUEST_CODE) {
             isBlockNotification = true
         }

@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/xboard/sdk/xboard_sdk.dart';
 
 class InviteState {
@@ -84,7 +83,6 @@ class InviteNotifier extends Notifier<InviteState> {
     state = state.copyWith(isLoading: true, errorMessage: null);
 
     try {
-      commonPrint.log('加载邀请信息...');
       final inviteData = await XBoardSDK.getInviteInfo();
 
       state = state.copyWith(
@@ -92,12 +90,10 @@ class InviteNotifier extends Notifier<InviteState> {
         isLoading: false,
       );
 
-      commonPrint.log('邀请信息加载成功: ${inviteData.toString()}');
     } catch (e) {
-      commonPrint.log('加载邀请信息失败: $e');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: e.toString(),
+        errorMessage: '暂时无法完成操作，请刷新后重试。',
       );
     }
   }
@@ -108,7 +104,6 @@ class InviteNotifier extends Notifier<InviteState> {
     state = state.copyWith(isLoadingHistory: true);
 
     try {
-      commonPrint.log('加载佣金历史... 页码: $page');
       final newHistory = await XBoardSDK.getCommissionHistory(
         current: page,
         pageSize: state.historyPageSize,
@@ -130,9 +125,7 @@ class InviteNotifier extends Notifier<InviteState> {
         isLoadingHistory: false,
       );
 
-      commonPrint.log('佣金历史加载成功: 第$page页，${newHistory.length} 条记录');
     } catch (e) {
-      commonPrint.log('加载佣金历史失败: $e');
       state = state.copyWith(isLoadingHistory: false);
     }
   }
@@ -148,13 +141,11 @@ class InviteNotifier extends Notifier<InviteState> {
 
   Future<void> loadUserInfo() async {
     try {
-      commonPrint.log('加载用户信息...');
       final userInfo = await XBoardSDK.getUserInfo();
 
       state = state.copyWith(userInfo: userInfo);
-      commonPrint.log('用户信息加载成功: 钱包余额 ¥${(userInfo?.balance ?? 0) / 100.0}');
-    } catch (e) {
-      commonPrint.log('加载用户信息失败: $e');
+    } catch (_) {
+      state = state.copyWith(errorMessage: '账户信息暂时无法刷新。');
     }
   }
 
@@ -164,19 +155,16 @@ class InviteNotifier extends Notifier<InviteState> {
     state = state.copyWith(isGenerating: true, errorMessage: null);
 
     try {
-      commonPrint.log('生成邀请码...');
       final newCode = await XBoardSDK.generateInviteCode();
 
       await loadInviteData();
 
       state = state.copyWith(isGenerating: false);
-      commonPrint.log('邀请码生成成功: ${newCode?.code}');
       return newCode;
     } catch (e) {
-      commonPrint.log('生成邀请码失败: $e');
       state = state.copyWith(
         isGenerating: false,
-        errorMessage: e.toString(),
+        errorMessage: '暂时无法完成操作，请刷新后重试。',
       );
       return null;
     }
@@ -188,7 +176,6 @@ class InviteNotifier extends Notifier<InviteState> {
     state = state.copyWith(isLoading: true, errorMessage: null);
 
     try {
-      commonPrint.log('提现佣金: ¥$amount, 方式: $method');
       final result = await XBoardSDK.withdrawCommission(
         amount: double.tryParse(amount) ?? 0.0,
         withdrawAccount: method,  // method是提现账号
@@ -198,13 +185,11 @@ class InviteNotifier extends Notifier<InviteState> {
       await refreshCommissionHistory();
 
       state = state.copyWith(isLoading: false);
-      commonPrint.log('提现申请提交成功');
       return result;
     } catch (e) {
-      commonPrint.log('提现申请失败: $e');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: e.toString(),
+        errorMessage: '暂时无法完成操作，请刷新后重试。',
       );
       return null;
     }
@@ -216,7 +201,6 @@ class InviteNotifier extends Notifier<InviteState> {
     state = state.copyWith(isLoading: true, errorMessage: null);
     
     try {
-      commonPrint.log('划转佣金到钱包: ¥$amount');
       final result = await XBoardSDK.transferCommissionToBalance(amount.toDouble());
       
       await Future.wait([
@@ -225,13 +209,11 @@ class InviteNotifier extends Notifier<InviteState> {
       ]);
       
       state = state.copyWith(isLoading: false);
-      commonPrint.log('划转成功');
       return result;
     } catch (e) {
-      commonPrint.log('划转失败: $e');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: e.toString(),
+        errorMessage: '暂时无法完成操作，请刷新后重试。',
       );
       return null;
     }

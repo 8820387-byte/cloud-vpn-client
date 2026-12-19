@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -84,13 +83,6 @@ class App {
     return await methodChannel.invokeMethod<bool>("tip", {
       "message": "$message",
     });
-  }
-
-  Future<bool?> initShortcuts() async {
-    return await methodChannel.invokeMethod<bool>(
-      "initShortcuts",
-      appLocalizations.toggle,
-    );
   }
 
   Future<bool?> updateExcludeFromRecents(bool value) async {

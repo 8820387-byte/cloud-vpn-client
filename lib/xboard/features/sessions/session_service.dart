@@ -136,3 +136,13 @@ class SessionService {
         await _request('getQuickLoginUrl', {'redirect': 'dashboard'}));
   }
 }
+
+extension ReferralRequests on SessionService {
+  Future<Object?> inviteInfo() => _request('invite/fetch');
+  Future<void> createInvite() async {
+    if (await _request('invite/save') != true) {
+      throw const SessionFailure('无法生成邀请链接。');
+    }
+  }
+
+}

@@ -8,7 +8,6 @@ import 'package:fl_clash/state.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:fl_clash/common/vpn_pause.dart';
-import 'package:fl_clash/common/trusted_wifi.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class AppStateManager extends ConsumerStatefulWidget {
@@ -85,7 +84,6 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
     } else {
       if (state == AppLifecycleState.resumed) {
         vpnPause.tick();
-        TrustedWifi.schedule();
       }
       render?.resume();
     }

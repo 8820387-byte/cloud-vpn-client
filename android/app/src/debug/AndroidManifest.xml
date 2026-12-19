@@ -8,10 +8,5 @@
         android:icon="@mipmap/ic_launcher"
         android:label="FlClash Debug"
         tools:replace="android:label">
-        <service
-            android:name=".services.FlClashTileService"
-            android:label="FlClash Debug"
-            tools:replace="android:label"
-            tools:targetApi="24" />
     </application>
 </manifest>
