@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- API 21–25 still use the original density-specific Cloud PNGs. -->
+    <item name="cloud_launcher" type="mipmap">@mipmap/ic_launcher</item>
+</resources>

@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../../shared/widgets/cloud_whale.dart';
 import '../../sessions/pair_page.dart';
 import '../../sessions/session_service.dart' show allowLoginQr;
 
@@ -7,6 +8,7 @@ import 'package:fl_clash/xboard/features/auth/providers/xboard_user_provider.dar
 import 'package:fl_clash/xboard/features/domain_status/domain_status.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'register_page.dart';
 import 'forgot_password_page.dart';
@@ -26,8 +28,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   late XBoardStorageService _storageService;
   
   // 从配置文件加载的应用信息
-  String _appTitle = 'XBoard';
-  String _appWebsite = 'example.com';
+  String _appTitle = 'Cloud.';
+  String _appWebsite = 'cloud.ihezu.me';
   
   @override
   void initState() {
@@ -166,6 +168,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   
       return Scaffold(
         appBar: AppBar(
+          systemOverlayStyle: colorScheme.brightness == Brightness.dark
+              ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
           backgroundColor: Colors.transparent,
           elevation: 0,
           actions: [
@@ -206,15 +210,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       Center(
                         child: Column(
                           children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(16),
-                              child: Image.asset(
-                                'assets/images/icon.png',
-                                width: 64,
-                                height: 64,
-                                excludeFromSemantics: true,
-                              ),
-                            ),
+                            const CloudWhale(compact: true),
                             const SizedBox(height: 12),
                             Text(
                               _appTitle,
@@ -322,8 +318,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               gradient: domainStatus.isReady
                                   ? LinearGradient(
                                       colors: [
-                                        colorScheme.primary,
-                                        colorScheme.primaryContainer,
+                                        const Color(0xff0450d6),
+                                        const Color(0xff007bc4),
                                       ],
                                       begin: Alignment.centerLeft,
                                       end: Alignment.centerRight,
@@ -342,7 +338,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2.5,
                                           valueColor: AlwaysStoppedAnimation<Color>(
-                                            colorScheme.onPrimary,
+                                            Colors.white,
                                           ),
                                         ),
                                       )
@@ -350,7 +346,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                         appLocalizations.xboardLogin,
                                         style: textTheme.titleMedium?.copyWith(
                                           fontWeight: FontWeight.bold,
-                                          color: colorScheme.onPrimary,
+                                          color: domainStatus.isReady ? Colors.white : colorScheme.onSurfaceVariant,
                                         ),
                                       ),
                               ),

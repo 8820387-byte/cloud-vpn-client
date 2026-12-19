@@ -27,7 +27,7 @@ class Tray {
         brightness: brightness ??
             WidgetsBinding.instance.platformDispatcher.platformBrightness,
       ),
-      isTemplate: true,
+      isTemplate: false,
     );
     if (!Platform.isLinux) {
       await trayManager.setToolTip(

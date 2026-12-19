@@ -312,10 +312,12 @@ class CloudHorizon extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 135),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(23),
-          color: const Color(0xff101632),
+          gradient: const LinearGradient(
+            colors: [Color(0xff082953), Color(0xff036ccb), Color(0xff0aaadf)],
+          ),
           image: const DecorationImage(
-            image: AssetImage('assets/images/cloud_horizon.webp'),
-            fit: BoxFit.cover,
+            image: AssetImage('assets/images/cloud_whale.png'),
+            fit: BoxFit.contain,
             alignment: Alignment.centerRight,
           ),
         ),

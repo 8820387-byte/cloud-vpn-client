@@ -5,7 +5,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <application
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/cloud_launcher"
         android:label="FlClash Debug"
         tools:replace="android:label">
     </application>

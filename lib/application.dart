@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'xboard/features/shared/widgets/cloud_whale.dart';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -458,9 +459,15 @@ class _AppHomeRouterState extends ConsumerState<_AppHomeRouter> {
       return const LoginPage();
     } else {
       debugPrint('[_AppHomeRouter] 状态: 初始化中，显示加载页面');
-      return const Scaffold(
+      return Scaffold(
         body: Center(
-          child: CircularProgressIndicator(),
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: 380),
+              child: CloudWhale(),
+            ),
+          ),
         ),
       );
     }

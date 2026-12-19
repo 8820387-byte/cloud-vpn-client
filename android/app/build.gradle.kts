@@ -100,3 +100,24 @@ dependencies {
         exclude(group = "com.google.guava", module = "guava")
     }
 }
+
+// Direct Gradle packaging can omit the Flutter-generated Java source. Without
+// this class the engine starts, but the first device-info RPC never completes.
+val verifyReleasePlugins = tasks.register("verifyReleasePlugins") {
+    val source = file("src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java")
+    doLast {
+        check(source.isFile) {
+            "Missing GeneratedPluginRegistrant.java. Run flutter pub get before packaging."
+        }
+        val registration = source.readText()
+        for (plugin in listOf("DeviceInfoPlusPlugin", "PackageInfoPlugin",
+                "PathProviderPlugin", "SharedPreferencesPlugin", "ConnectivityPlugin")) {
+            check(registration.contains(".$plugin(")) {
+                "Missing Android plugin $plugin. Regenerate Flutter plugin registration."
+            }
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(verifyReleasePlugins)
+}

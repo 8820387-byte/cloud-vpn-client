@@ -42,9 +42,10 @@
 
     <application
         android:name=".FlClashApplication"
-        android:banner="@mipmap/ic_banner"
+        android:banner="@drawable/cloud_banner"
         android:hardwareAccelerated="true"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/cloud_launcher"
+        android:roundIcon="@mipmap/cloud_launcher"
         android:label="Cloud.">
         <activity
             android:name="com.follow.clash.MainActivity"
