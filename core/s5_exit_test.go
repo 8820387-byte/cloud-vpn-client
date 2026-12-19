@@ -54,9 +54,16 @@ func TestS5StoppedRoute(t *testing.T) {
 	members := func(nodes ...constant.Proxy) []provider.ProxyProvider {
 		return []provider.ProxyProvider{testS5Members{members: nodes}}
 	}
-	group := adapter.NewProxy(outboundgroup.NewFallback(
-		&outboundgroup.GroupCommonOption{Name: "🔒 我的独享"}, members(a, b)))
-	global := outboundgroup.NewSelector(&outboundgroup.GroupCommonOption{Name: "GLOBAL"}, members(ordinary, group))
+	fallback, err := outboundgroup.NewFallback(
+		outboundgroup.GroupCommonOption{Name: "🔒 我的独享"}, outboundgroup.FallbackOption{}, nil, members(a, b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := adapter.NewProxy(fallback)
+	global, err := outboundgroup.NewSelector(outboundgroup.GroupCommonOption{Name: "GLOBAL"}, outboundgroup.SelectorOption{}, nil, members(ordinary, group))
+	if err != nil {
+		t.Fatal(err)
+	}
 	root := adapter.NewProxy(global)
 	proxies := map[string]constant.Proxy{
 		"GLOBAL": root, group.Name(): group, a.Name(): a, b.Name(): b, ordinary.Name(): ordinary,

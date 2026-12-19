@@ -106,6 +106,7 @@ Future<ProfilePayload> postPrivateProfile(
   final req = await client.postUrl(url);
   req.followRedirects = false;
   req.contentLength = 0;
+  req.headers.set('X-Cloud-Transports', 'xhttp-v1');
   req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $credential');
   req.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
   final response = await req.close();
