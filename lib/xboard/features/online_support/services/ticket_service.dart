@@ -10,12 +10,14 @@ DateTime? _date(Object? raw) {
 }
 
 class SupportMessage {
+  final int? id;
   final String body;
   final bool? mine;
   final DateTime? sentAt;
 
   SupportMessage._(TicketJson json, int? owner)
-      : body = json['message'] as String,
+      : id = _number(json['id']),
+        body = json['message'] as String,
         sentAt = _date(json['created_at']),
         mine = switch (json['is_me']) {
           true || 1 || '1' || 'true' => true,
