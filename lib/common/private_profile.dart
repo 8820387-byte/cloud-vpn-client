@@ -131,8 +131,10 @@ Future<ProfilePayload> postPrivateProfile(
     fields[m[1]!] = int.tryParse(m[2]!) ?? (throw const ProfileUnavailable());
   }
   final expiry = fields['expire'] ?? 0;
+  // total == 0 表示不限流量套餐，仅在 total > 0 时检查流量配额，与服务端 profile_api.py 对齐
   if (!fields.keys.toSet().containsAll(['total', 'upload', 'download']) ||
-      fields['total']! - fields['upload']! <= fields['download']! ||
+      (fields['total']! > 0 &&
+          fields['total']! - fields['upload']! <= fields['download']!) ||
       (expiry > 0 && expiry <= DateTime.now().millisecondsSinceEpoch ~/ 1000)) {
     throw const ProfileUnavailable();
   }

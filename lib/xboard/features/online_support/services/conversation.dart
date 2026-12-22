@@ -117,8 +117,9 @@ Future<Uint8List> sanitizeScreenshot(Uint8List bytes) async {
       try {
         final frame = (await codec.getNextFrame()).image;
         try {
-          for (var i = 0; i < 5; i++) {
-            final factor = pow(.78, i).toDouble();
+          // 扩充缩放轮次，确保手机实拍高复杂度照片转无损 PNG 也能稳定压到 _maxBytes 以内
+          for (var i = 0; i < 9; i++) {
+            final factor = pow(.75, i).toDouble();
             final width = max(1, (frame.width * factor).round()),
                 height = max(1, (frame.height * factor).round());
             final recorder = ui.PictureRecorder();

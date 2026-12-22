@@ -35,6 +35,17 @@ void main() {
     expect(cfg['proxy-groups'][2]['proxies'], ['ws']);
     expect(cfg['proxies'].length, 5);
   });
+  test('shared residential nodes do not block emergency TCP mode', () {
+    final cfg = fixture();
+    cfg['proxies'].add({'name': '🇹🇼 台湾 · 台北 住宅 01', 'type': 'hysteria2'});
+    cfg['proxy-groups'].add({
+      'name': '🏡 共享住宅',
+      'type': 'fallback',
+      'proxies': ['🇹🇼 台湾 · 台北 住宅 01'],
+    });
+    expect(TcpFallback.apply(cfg), true);
+    expect(cfg['proxy-groups'][2]['proxies'], ['ws']);
+  });
   test('dedicated, unverifiable and incompatible subscriptions stay intact',
       () {
     for (final fail in ['exclusive', 'noTLS', 'stale', 'noGlobal']) {

@@ -33,7 +33,14 @@ class _PaymentGatewayPageState extends State<PaymentGatewayPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed || isFinalOrder(_status)) return;
+    if (state != AppLifecycleState.resumed) return;
+    if (_status == 3) {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop(true);
+      }
+      return;
+    }
+    if (isFinalOrder(_status)) return;
     if (_checking) {
       _recheck = true;
     } else {
@@ -153,6 +160,24 @@ class _PaymentGatewayPageState extends State<PaymentGatewayPage>
     _timer = Timer(const Duration(seconds: 5), _check);
   }
 
+  Future<void> _openSupport() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => OnlineSupportPage(
+          subject: '付款咨询',
+          orderNumber: widget.tradeNo,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    // 在客服页期间若已支付成功，返回收银台后立即回传结果以刷新套餐
+    if (_status == 3) {
+      Navigator.of(context).pop(true);
+    } else if (!isFinalOrder(_status)) {
+      _check();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -178,14 +203,7 @@ class _PaymentGatewayPageState extends State<PaymentGatewayPage>
             IconButton(
               tooltip: '咨询这笔订单',
               icon: const Icon(Icons.headset_mic_outlined),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => OnlineSupportPage(
-                    subject: '付款咨询',
-                    orderNumber: widget.tradeNo,
-                  ),
-                ),
-              ),
+              onPressed: _openSupport,
             ),
           ],
         ),

@@ -89,6 +89,8 @@ void main() {
       expect(invoice.cents, 2825);
       expect(invoice.amount, '3.972041');
       expect(invoice.remaining, 1200);
+      // 允许 60 秒以内的边缘节点时钟偏移（30 秒偏移不应误判 invalid）
+      expect(order.verify(details, info, 970).state, InvoiceState.waiting);
       for (final item in [
         {'trade_type': 'usdc.erc20'},
         {'money': '28.26'},

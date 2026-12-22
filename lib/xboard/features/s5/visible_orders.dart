@@ -44,7 +44,14 @@ class _VisibleOrdersState extends State<VisibleOrders>
     final deadlines = visible.map((o) => o.expires).whereType<DateTime>();
     if (deadlines.isNotEmpty) {
       final next = deadlines.reduce((a, b) => a.isBefore(b) ? a : b);
-      _timer = Timer(next.difference(DateTime.now()), () {
+      final raw = next.difference(DateTime.now());
+      // 限制单次 Timer 间隔在 1 秒～1 小时，防止临界负间隔触发死循环重绘或年付超长定时器
+      final wait = raw <= const Duration(seconds: 1)
+          ? const Duration(seconds: 1)
+          : raw > const Duration(hours: 1)
+              ? const Duration(hours: 1)
+              : raw;
+      _timer = Timer(wait, () {
         if (mounted) setState(() {});
       });
     }

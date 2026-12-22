@@ -22,9 +22,10 @@ class TcpFallback {
     final groups = config['proxy-groups'];
     final nodes = config['proxies'];
     if (groups is! List || nodes is! List) return false;
+    // 仅跳过独享订阅，避免误伤普通共享订阅里自带的「共享住宅」节点
     if ([...groups, ...nodes]
         .whereType<Map>()
-        .any((g) => RegExp('🔒|独享|住宅').hasMatch(g['name']?.toString() ?? ''))) {
+        .any((g) => RegExp('🔒|独享').hasMatch(g['name']?.toString() ?? ''))) {
       return false;
     }
     final pools =

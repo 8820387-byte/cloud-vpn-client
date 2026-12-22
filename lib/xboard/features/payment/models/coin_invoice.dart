@@ -131,7 +131,8 @@ class CoinOrder {
         !network.validAddress(address) ||
         created is! int ||
         expires is! int ||
-        created > now + 5 ||
+        // 允许最多 60 秒边缘时钟偏移，避免 Cloudflare HTTP Date 整秒偏差误判为 invalid 终态
+        created > now + 60 ||
         created >= expires) {
       return invalid;
     }

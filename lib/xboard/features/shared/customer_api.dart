@@ -82,8 +82,22 @@ class CustomerApi {
       }
       return {'success': true, 'data': body['data']};
     } on DioException catch (e) {
-      if (e.response?.statusCode == 401 || e.response?.statusCode == 403) {
+      final code = e.response?.statusCode;
+      if (code == 401 || code == 403) {
         throw const SessionChanged();
+      }
+      if (code == 429) {
+        throw const HttpException('请求过于频繁，请稍后再试');
+      }
+      if (code != null && code >= 400 && code < 500) {
+        final raw = e.response?.data;
+        final msg = raw is Map ? raw['message'] : null;
+        if (msg is String) {
+          final clean = msg.replaceAll(RegExp(r'[\r\n\t<>]+'), ' ').trim();
+          if (clean.isNotEmpty && clean.length <= 80) {
+            throw HttpException(clean);
+          }
+        }
       }
       throw const HttpException('Service unavailable');
     }
