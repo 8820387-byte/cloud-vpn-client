@@ -93,7 +93,7 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
                     children: [
                       for (final groupName in state.groupNames)
                         SettingTextCard(
-                          groupName,
+                          groupName == 'Cloud' ? appName : groupName,
                           onPressed: () {
                             final index = state.groupNames.indexWhere(
                               (item) => item == groupName,
@@ -231,7 +231,7 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
                     tabs: [
                       for (final groupName in groupNames)
                         Tab(
-                          text: groupName,
+                          text: groupName == 'Cloud' ? appName : groupName,
                         ),
                     ],
                   ),

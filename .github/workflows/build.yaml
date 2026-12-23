@@ -385,7 +385,7 @@ jobs:
           # 4. 使用 ditto 打包官网规范 ZIP 并签发带签名的 appcast.xml（自动兼容 stdin / file / Keychain）
           SPARKLE_STAGE="$RUNNER_TEMP/sparkle_stage"
           rm -rf "$SPARKLE_STAGE" && mkdir -p "$SPARKLE_STAGE"
-          ARCHIVE_NAME="Cloud-${BUILD_NUMBER}-${TARGET_ARCH}.zip"
+          ARCHIVE_NAME="YueLian-${BUILD_NUMBER}-${TARGET_ARCH}.zip"
           ARCHIVE_PATH="$SPARKLE_STAGE/$ARCHIVE_NAME"
           /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ARCHIVE_PATH"
 

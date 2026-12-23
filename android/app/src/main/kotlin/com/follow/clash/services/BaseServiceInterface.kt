@@ -73,13 +73,10 @@ fun Service.createFlClashNotificationBuilder(): Deferred<NotificationCompat.Buil
 fun Service.startForeground(notification: Notification) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         val manager = getSystemService(NotificationManager::class.java)
-        var channel = manager?.getNotificationChannel(GlobalState.NOTIFICATION_CHANNEL)
-        if (channel == null) {
-            channel = NotificationChannel(
-                GlobalState.NOTIFICATION_CHANNEL, "SERVICE_CHANNEL", NotificationManager.IMPORTANCE_LOW
-            )
-            manager?.createNotificationChannel(channel)
-        }
+        val channel = NotificationChannel(
+            GlobalState.NOTIFICATION_CHANNEL, "跃连 VPN 连接服务", NotificationManager.IMPORTANCE_LOW
+        )
+        manager?.createNotificationChannel(channel)
     }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

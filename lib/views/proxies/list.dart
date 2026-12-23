@@ -478,7 +478,7 @@ class _ListHeaderState extends State<ListHeader> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          groupName,
+                          groupName == 'Cloud' ? appName : groupName,
                           style: context.textTheme.titleMedium,
                         ),
                         const SizedBox(

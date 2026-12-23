@@ -129,67 +129,23 @@ class AboutView extends ConsumerWidget {
           },
         ),
         ListItem(
-          title: const Text("Telegram"),
+          title: const Text("官方网站"),
           onTap: () {
             globalState.openUrl(
-              "https://t.me/FlClash",
+              "https://cloud.ihezu.me",
             );
           },
           trailing: const Icon(Icons.launch),
         ),
         ListItem(
-          title: Text(appLocalizations.project),
+          title: const Text("下载中心"),
           onTap: () {
             globalState.openUrl(
-              "https://github.com/$repository",
+              "https://cloud.ihezu.me/nft/download/",
             );
           },
           trailing: const Icon(Icons.launch),
         ),
-        ListItem(
-          title: Text(appLocalizations.core),
-          onTap: () {
-            globalState.openUrl(
-              "https://github.com/chen08209/Clash.Meta/tree/FlClash",
-            );
-          },
-          trailing: const Icon(Icons.launch),
-        ),
-      ],
-    );
-  }
-
-  List<Widget> _buildContributorsSection() {
-    const contributors = [
-      Contributor(
-        avatar: "assets/images/avatars/june2.jpg",
-        name: "June2",
-        link: "https://t.me/Jibadong",
-      ),
-      Contributor(
-        avatar: "assets/images/avatars/arue.jpg",
-        name: "Arue",
-        link: "https://t.me/xrcm6868",
-      ),
-    ];
-    return generateSection(
-      separated: false,
-      title: appLocalizations.otherContributors,
-      items: [
-        ListItem(
-          title: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Wrap(
-              spacing: 24,
-              children: [
-                for (final contributor in contributors)
-                  Avatar(
-                    contributor: contributor,
-                  ),
-              ],
-            ),
-          ),
-        )
       ],
     );
   }
@@ -232,7 +188,7 @@ class AboutView extends ConsumerWidget {
               height: 24,
             ),
             Text(
-              appLocalizations.desc,
+              '跃连 VPN 官方客户端，安全 · 极速 · 私享。',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -241,7 +197,6 @@ class AboutView extends ConsumerWidget {
       const SizedBox(
         height: 12,
       ),
-      ..._buildContributorsSection(),
       ..._buildMoreSection(context, ref),
     ];
     return Padding(
