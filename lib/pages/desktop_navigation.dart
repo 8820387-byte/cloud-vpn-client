@@ -1,6 +1,7 @@
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/about.dart';
+import 'package:fl_clash/views/config/wifi_share_page.dart';
 import 'package:fl_clash/xboard/features/s5/personal_s5_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -120,6 +121,15 @@ class DesktopNavigation extends ConsumerWidget {
                     full,
                     () => Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => const PersonalS5Page()))),
+                const SizedBox(height: 7),
+                nav(
+                    context,
+                    const Icon(Icons.wifi_tethering_rounded),
+                    'Wi-Fi 共享',
+                    false,
+                    full,
+                    () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => const WifiSharePage()))),
               ])),
           if (wide)
             IconButton(

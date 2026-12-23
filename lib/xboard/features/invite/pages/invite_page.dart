@@ -2,6 +2,7 @@ import 'package:fl_clash/xboard/features/shared/widgets/cloud_connection.dart';
 import 'package:flutter/material.dart';
 import '../../subscription/widgets/subscription_usage_card.dart';
 import 'package:fl_clash/views/config/protection.dart';
+import 'package:fl_clash/views/config/wifi_share_page.dart';
 import '../../auth/providers/xboard_user_provider.dart';
 import '../../online_support/pages/online_support_page.dart';
 import '../../s5/s5_page.dart';
@@ -98,6 +99,8 @@ class _InvitePageState extends ConsumerState<InvitePage> with PageMixin {
                                     builder: (_) => const SessionPage())),
                             () => Navigator.push(context,
                                 MaterialPageRoute(builder: (_) => const PersonalS5Page())),
+                            () => Navigator.push(context,
+                                MaterialPageRoute(builder: (_) => const WifiSharePage())),
                           ]),
                       const SizedBox(height: 16),
                       if (quota != null && quota.total > 0) ...[

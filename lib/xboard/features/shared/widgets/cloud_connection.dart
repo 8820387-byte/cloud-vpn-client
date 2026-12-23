@@ -409,6 +409,7 @@ class CloudAccountMenu extends StatelessWidget {
       (Icons.tune_rounded, '高级网络设置'),
       (Icons.devices_rounded, '登录设备'),
       (Icons.speed_rounded, '自带 S5 加速'),
+      (Icons.wifi_tethering_rounded, 'Wi-Fi 共享'),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
