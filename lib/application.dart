@@ -9,6 +9,7 @@ import 'package:fl_clash/common/mac_updates.dart';
 import 'package:fl_clash/common/network_protection.dart';
 import 'package:fl_clash/enum/enum.dart' show Mode;
 import 'package:fl_clash/common/lan_share.dart';
+import 'package:fl_clash/common/windows_hotspot.dart';
 import 'package:fl_clash/common/vpn_pause.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/manager/hotkey_manager.dart';
@@ -66,6 +67,7 @@ class ApplicationState extends ConsumerState<Application> {
     globalState.appController.addCheckIpNumDebounce();
     if (offline) {
       LanShare.instance.stop();
+      unawaited(WindowsHotspot.instance.stop(allowElevation: false));
       _wasOffline = true;
       _networkDebounce?.cancel();
       _recovery?.cancel();
@@ -388,6 +390,7 @@ class ApplicationState extends ConsumerState<Application> {
     wifiLogin.removeListener(_loginChanged);
     wifiLogin.cancel();
     LanShare.instance.stop();
+    unawaited(WindowsHotspot.instance.stop(allowElevation: false));
     _networkDebounce?.cancel();
     _recovery?.cancel();
     if (Platform.isMacOS) {

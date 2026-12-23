@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:fl_clash/common/lan_share.dart';
 import 'package:fl_clash/common/personal_s5.dart';
+import 'package:fl_clash/common/windows_hotspot.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -10,6 +11,7 @@ import 'package:fl_clash/xboard/features/shared/widgets/cloud_design.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 class WifiSharePage extends ConsumerStatefulWidget {
   const WifiSharePage({super.key});
@@ -19,25 +21,44 @@ class WifiSharePage extends ConsumerStatefulWidget {
 }
 
 class _WifiSharePageState extends ConsumerState<WifiSharePage> {
+  // 局域网代理共享状态（三端通用）
   List<LanNetwork> _networks = const [];
   String? _selectedIp;
   bool _loadingNets = true;
-  bool _busy = false;
+  bool _busyProxy = false;
   bool _requireAuth = false;
   int _durationMinutes = 0; // 0 = 跟随 VPN 断开
   final _passwordCtrl = TextEditingController();
+
+  // Windows 原生 Wi-Fi 热点状态（直接发真实可连接 Wi-Fi）
+  final _ssidCtrl = TextEditingController(text: 'YueLian-WiFi');
+  final _wifiPassCtrl = TextEditingController();
+  bool _busyHotspot = false;
+  bool _hideWifiPass = false;
+
   Timer? _tick;
 
   @override
   void initState() {
     super.initState();
     _passwordCtrl.text = LanShare.generatePin();
-    final active = LanShare.instance.session.value;
-    if (active != null) {
-      _selectedIp = active.host;
-      _requireAuth = active.hasAuth;
-      if (active.password != null) _passwordCtrl.text = active.password!;
+    _wifiPassCtrl.text = WindowsHotspot.generatePassword();
+
+    final activeProxy = LanShare.instance.session.value;
+    if (activeProxy != null) {
+      _selectedIp = activeProxy.host;
+      _requireAuth = activeProxy.hasAuth;
+      if (activeProxy.password != null) {
+        _passwordCtrl.text = activeProxy.password!;
+      }
     }
+
+    final activeHotspot = WindowsHotspot.instance.session.value;
+    if (activeHotspot != null) {
+      _ssidCtrl.text = activeHotspot.ssid;
+      _wifiPassCtrl.text = activeHotspot.password;
+    }
+
     unawaited(_refreshNetworks());
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && LanShare.instance.session.value?.expiresAt != null) {
@@ -50,6 +71,8 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
   void dispose() {
     _tick?.cancel();
     _passwordCtrl.dispose();
+    _ssidCtrl.dispose();
+    _wifiPassCtrl.dispose();
     super.dispose();
   }
 
@@ -84,10 +107,67 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
     }
   }
 
-  Future<void> _start() async {
-    if (_busy) return;
+  Future<void> _startHotspot() async {
+    if (_busyHotspot) return;
     if (PersonalS5.active.value) {
-      _toast('自带 S5 加速仅限本机使用，请先断开后再开启 Wi-Fi 共享。');
+      _toast('自带 S5 加速仅限本机使用，请先断开后再开启 Wi-Fi 热点。');
+      return;
+    }
+    final config = ref.read(patchClashConfigProvider);
+    final profileId = ref.read(currentProfileIdProvider);
+    if (!globalState.isStart ||
+        config.mode == Mode.direct ||
+        profileId == null) {
+      _toast('请先在首页连接跃连 VPN（非直连模式），再开启 Wi-Fi 热点。');
+      return;
+    }
+    setState(() => _busyHotspot = true);
+    try {
+      final started = globalState.startTime;
+      final tunEnabled = config.tun.enable;
+      final s = await WindowsHotspot.instance.start(
+        ssid: _ssidCtrl.text,
+        password: _wifiPassCtrl.text,
+        enableTransparentTun: tunEnabled,
+        connected: () =>
+            !PersonalS5.active.value &&
+            globalState.isStart &&
+            globalState.startTime == started &&
+            globalState.config.currentProfileId == profileId &&
+            globalState.config.patchClashConfig.mode != Mode.direct,
+      );
+      // 刷新网卡列表，方便用户在未开 TUN 时也可一键开启热点代理兜底
+      unawaited(_refreshNetworks());
+      if (s.transparentVpn) {
+        _toast('Wi-Fi 热点「${s.ssid}」已开启！其他设备连上即可直接翻墙，无需填代理。');
+      } else {
+        _toast('Wi-Fi 热点「${s.ssid}」已开启。${s.routingNote ?? ''}');
+      }
+    } on WindowsHotspotException catch (e) {
+      _toast(e.message);
+    } catch (_) {
+      _toast('开启 Wi-Fi 热点失败，请确认本机配有无线网卡且系统允许开启移动热点。');
+    } finally {
+      if (mounted) setState(() => _busyHotspot = false);
+    }
+  }
+
+  Future<void> _stopHotspot() async {
+    if (_busyHotspot) return;
+    setState(() => _busyHotspot = true);
+    try {
+      await WindowsHotspot.instance.stop();
+      _toast('已关闭 Wi-Fi 热点并还原系统共享设置。');
+      unawaited(_refreshNetworks());
+    } finally {
+      if (mounted) setState(() => _busyHotspot = false);
+    }
+  }
+
+  Future<void> _startProxy() async {
+    if (_busyProxy) return;
+    if (PersonalS5.active.value) {
+      _toast('自带 S5 加速仅限本机使用，请先断开后再开启局域网代理共享。');
       return;
     }
     final config = ref.read(patchClashConfigProvider);
@@ -96,7 +176,7 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
         config.mode == Mode.direct ||
         profileId == null ||
         config.mixedPort <= 0) {
-      _toast('请先连接跃连 VPN（非直连模式），再开启 Wi-Fi 共享。');
+      _toast('请先连接跃连 VPN（非直连模式），再开启共享。');
       return;
     }
     if (_selectedIp == null) {
@@ -111,7 +191,7 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
       _toast('密码需为 4 至 64 位英文或数字，不能包含空格。');
       return;
     }
-    setState(() => _busy = true);
+    setState(() => _busyProxy = true);
     try {
       final started = globalState.startTime;
       await LanShare.instance.start(
@@ -131,17 +211,17 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
         duration:
             _durationMinutes > 0 ? Duration(minutes: _durationMinutes) : null,
       );
-      _toast('Wi-Fi 共享已开启，可在同 Wi-Fi / 热点设备上填入代理地址。');
+      _toast('局域网代理共享已开启，可在同 Wi-Fi / 热点设备上填入代理地址。');
     } catch (_) {
       _toast('开启失败，请确认本机已连接 Wi-Fi 或热点，并允许防火墙放行。');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busyProxy = false);
     }
   }
 
-  void _stop() {
+  void _stopProxy() {
     LanShare.instance.stop();
-    _toast('已关闭 Wi-Fi 共享。');
+    _toast('已关闭局域网代理共享。');
   }
 
   String _remainText(DateTime? expiresAt) {
@@ -153,11 +233,209 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
     return '剩余 $mins 分 ${secs.toString().padLeft(2, '0')} 秒';
   }
 
+  Widget _buildWindowsHotspotSection(
+    BuildContext context,
+    bool isConnected,
+    bool tunEnabled,
+  ) {
+    final c = Theme.of(context).colorScheme;
+    return ValueListenableBuilder<WindowsHotspotSession?>(
+      valueListenable: WindowsHotspot.instance.session,
+      builder: (context, active, _) {
+        final running = active != null;
+        return CloudSurface(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: running
+                          ? c.primaryContainer
+                          : c.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      running ? Icons.wifi_rounded : Icons.wifi_tethering_rounded,
+                      color: running ? c.primary : c.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          running ? 'Wi-Fi 热点已开启' : '一键创建可连接 Wi-Fi 热点',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          running
+                              ? (active.transparentVpn
+                                  ? '免代理 VPN 转发已生效 · 已连设备 ${active.clientCount}/${active.maxClients}'
+                                  : '热点已发出 · 已连设备 ${active.clientCount}/${active.maxClients}')
+                              : !isConnected
+                                  ? '请先在首页连接跃连 VPN，再生成可连接 Wi-Fi'
+                                  : tunEnabled
+                                      ? '已开启 TUN：手机、电视、游戏机连上此 Wi-Fi 即可直接翻墙，免填代理'
+                                      : '提示：先在「高级网络设置」开启 TUN 模式即可免填代理直接翻墙',
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(color: c.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              if (!running) ...[
+                TextField(
+                  controller: _ssidCtrl,
+                  enabled: !_busyHotspot,
+                  decoration: const InputDecoration(
+                    labelText: 'Wi-Fi 名称（SSID）',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _wifiPassCtrl,
+                        enabled: !_busyHotspot,
+                        obscureText: _hideWifiPass,
+                        decoration: InputDecoration(
+                          labelText: 'Wi-Fi 密码（8–63 位）',
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                          suffixIcon: IconButton(
+                            icon: Icon(_hideWifiPass
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined),
+                            onPressed: () =>
+                                setState(() => _hideWifiPass = !_hideWifiPass),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: '随机生成密码',
+                      onPressed: _busyHotspot
+                          ? null
+                          : () => setState(() => _wifiPassCtrl.text =
+                              WindowsHotspot.generatePassword()),
+                      icon: const Icon(Icons.casino_outlined),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    icon: _busyHotspot
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.wifi_tethering_rounded),
+                    label: Text(_busyHotspot
+                        ? '正在创建 Wi-Fi 热点…'
+                        : tunEnabled
+                            ? '一键生成免代理 VPN Wi-Fi'
+                            : '一键生成 Wi-Fi 热点'),
+                    onPressed:
+                        (_busyHotspot || !isConnected) ? null : _startHotspot,
+                  ),
+                ),
+              ] else ...[
+                // 扫码直连卡片
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: c.outlineVariant),
+                    ),
+                    child: QrImageView(
+                      data: active.wifiQrPayload,
+                      size: 168,
+                      backgroundColor: Colors.white,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Center(
+                  child: Text(
+                    '用 iPhone 或安卓相机扫码，直接连接此 Wi-Fi',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: c.onSurfaceVariant),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _CopyRow(
+                  label: 'Wi-Fi 名称',
+                  value: active.ssid,
+                  onCopy: () => _copy('Wi-Fi 名称', active.ssid),
+                ),
+                _CopyRow(
+                  label: 'Wi-Fi 密码',
+                  value: active.password,
+                  onCopy: () => _copy('Wi-Fi 密码', active.password),
+                ),
+                if (active.routingNote != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    active.routingNote!,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: c.tertiary),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.stop_circle_outlined),
+                    label: Text(_busyHotspot ? '正在关闭…' : '关闭 Wi-Fi 热点'),
+                    onPressed: _busyHotspot ? null : _stopHotspot,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final isConnected =
         ref.watch(runTimeProvider.select((value) => value != null));
+    final tunEnabled =
+        ref.watch(patchClashConfigProvider.select((p) => p.tun.enable));
 
     return Scaffold(
       appBar: AppBar(
@@ -182,7 +460,14 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
                   children: [
-                    // 顶部主状态卡
+                    // Windows 端：置顶「一键生成真实可连接 Wi-Fi 热点」
+                    if (Platform.isWindows) ...[
+                      _buildWindowsHotspotSection(
+                          context, isConnected, tunEnabled),
+                      const SizedBox(height: 14),
+                    ],
+
+                    // 局域网代理共享主状态卡（Android / macOS 主功能，Windows 备用）
                     CloudSurface(
                       padding: const EdgeInsets.all(18),
                       child: Column(
@@ -201,8 +486,8 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                                 ),
                                 child: Icon(
                                   running
-                                      ? Icons.wifi_tethering_rounded
-                                      : Icons.wifi_tethering_off_rounded,
+                                      ? Icons.router_rounded
+                                      : Icons.router_outlined,
                                   color: running
                                       ? c.primary
                                       : c.onSurfaceVariant,
@@ -214,7 +499,11 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      running ? '正在共享本机 VPN' : '共享给同 Wi-Fi / 热点设备',
+                                      running
+                                          ? '局域网代理共享中'
+                                          : Platform.isWindows
+                                              ? '局域网代理共享（同 Wi-Fi 设备 / 备用）'
+                                              : '共享给同 Wi-Fi / 热点设备',
                                       style: Theme.of(context)
                                           .textTheme
                                           .titleMedium
@@ -238,30 +527,41 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 16),
+                          if (Platform.isAndroid) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              '说明：未 Root 的安卓手机受系统限制无法直接把 VPN 写入系统个人热点，请打开手机个人热点或连同一 Wi-Fi 后开启下方共享，在另一台设备填入 IP 和端口即可。',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: c.onSurfaceVariant),
+                            ),
+                          ],
+                          const SizedBox(height: 14),
                           SizedBox(
                             width: double.infinity,
                             child: running
                                 ? OutlinedButton.icon(
                                     icon: const Icon(Icons.stop_circle_outlined),
-                                    label: const Text('停止 Wi-Fi 共享'),
-                                    onPressed: _stop,
+                                    label: const Text('停止代理共享'),
+                                    onPressed: _stopProxy,
                                   )
-                                : FilledButton.icon(
-                                    icon: _busy
+                                : FilledButton.tonalIcon(
+                                    icon: _busyProxy
                                         ? const SizedBox(
                                             width: 16,
                                             height: 16,
                                             child: CircularProgressIndicator(
                                               strokeWidth: 2,
-                                              color: Colors.white,
                                             ),
                                           )
-                                        : const Icon(
-                                            Icons.wifi_tethering_rounded),
-                                    label: Text(_busy ? '开启中…' : '一键开启 Wi-Fi 共享'),
-                                    onPressed:
-                                        (_busy || !isConnected) ? null : _start,
+                                        : const Icon(Icons.router_rounded),
+                                    label: Text(_busyProxy
+                                        ? '开启中…'
+                                        : '开启局域网代理共享'),
+                                    onPressed: (_busyProxy || !isConnected)
+                                        ? null
+                                        : _startProxy,
                                   ),
                           ),
                         ],
@@ -343,14 +643,14 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                       const SizedBox(height: 14),
                     ],
 
-                    // 共享选项设置（未开启时可调）
+                    // 代理共享选项设置
                     CloudSurface(
                       padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '共享设置',
+                            '代理共享设置',
                             style: Theme.of(context)
                                 .textTheme
                                 .titleSmall
@@ -367,7 +667,7 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                               contentPadding: EdgeInsets.zero,
                               leading: const Icon(Icons.wifi_off_rounded),
                               title: const Text('未检测到局域网 IP'),
-                              subtitle: const Text('请连接 Wi-Fi 或开启个人热点后点右上角刷新'),
+                              subtitle: const Text('请连接 Wi-Fi 或开启热点后点右上角刷新'),
                             )
                           else
                             DropdownButtonFormField<String>(
@@ -461,7 +761,7 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                           Padding(
                             padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
                             child: Text(
-                              '其他设备怎么连？',
+                              '代理共享怎么填写？',
                               style: Theme.of(context)
                                   .textTheme
                                   .titleSmall
@@ -514,7 +814,7 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                             Padding(
                               padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
                               child: Text(
-                                '提示：如果其他设备连不上 Windows 本机共享，请在 Windows 防火墙中允许「跃连 VPN」访问专用网络。',
+                                '提示：如果其他设备连不上 Windows 代理端口，请在 Windows 防火墙中允许「跃连 VPN」访问专用网络。',
                                 style: Theme.of(context)
                                     .textTheme
                                     .bodySmall

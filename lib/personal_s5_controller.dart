@@ -17,8 +17,9 @@ extension PersonalS5Controller on AppController {
       nowSeconds: DateTime.now().millisecondsSinceEpoch ~/ 1000,
     );
     if (LanShare.instance.address.value != null ||
+        WindowsHotspot.instance.session.value != null ||
         _ref.read(patchClashConfigProvider).allowLan) {
-      throw const S5Issue('请先关闭局域网共享，仅限本机使用。');
+      throw const S5Issue('请先关闭 Wi-Fi / 局域网共享，仅限本机使用。');
     }
     if (_ref.read(patchClashConfigProvider).mode == Mode.direct) {
       throw const S5Issue('请先退出直连模式。');

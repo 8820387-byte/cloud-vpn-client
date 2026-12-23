@@ -22,6 +22,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'common/common.dart';
 import 'common/lan_share.dart';
+import 'common/windows_hotspot.dart';
 import 'common/personal_s5.dart';
 import 'common/vpn_pause.dart';
 import 'common/host_traffic.dart';
