@@ -264,7 +264,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "direct": MessageLookupByLibrary.simpleMessage("Прямой"),
     "disclaimer": MessageLookupByLibrary.simpleMessage("Важное уведомление"),
     "disclaimerDesc": MessageLookupByLibrary.simpleMessage(
-      "Обновляйте Cloud. для стабильного подключения. Перед установкой сохраните настройки. Во время установки прокси временно отключится.",
+      "Обновляйте 跃连 VPN для стабильного подключения. Перед установкой сохраните настройки. Во время установки прокси временно отключится.",
     ),
     "discoverNewVersion": MessageLookupByLibrary.simpleMessage(
       "Обнаружена новая версия",

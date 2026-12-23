@@ -327,7 +327,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "direct": MessageLookupByLibrary.simpleMessage("Direct"),
     "disclaimer": MessageLookupByLibrary.simpleMessage("Important Notice"),
     "disclaimerDesc": MessageLookupByLibrary.simpleMessage(
-      "Keep Cloud. up to date for a reliable connection. Save your settings before installing an update. Your proxy will disconnect briefly during installation.",
+      "Keep 跃连 VPN up to date for a reliable connection. Save your settings before installing an update. Your proxy will disconnect briefly during installation.",
     ),
     "discoverNewVersion": MessageLookupByLibrary.simpleMessage(
       "Discover the new version",

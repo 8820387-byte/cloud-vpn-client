@@ -238,7 +238,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "direct": MessageLookupByLibrary.simpleMessage("直连"),
     "disclaimer": MessageLookupByLibrary.simpleMessage("重要提示"),
     "disclaimerDesc": MessageLookupByLibrary.simpleMessage(
-      "请及时更新 Cloud.，以保持连接稳定。安装前请保存配置，安装期间代理会暂时断开。",
+      "请及时更新 跃连 VPN，以保持连接稳定。安装前请保存配置，安装期间代理会暂时断开。",
     ),
     "discoverNewVersion": MessageLookupByLibrary.simpleMessage("发现新版本"),
     "discovery": MessageLookupByLibrary.simpleMessage("发现新版本"),

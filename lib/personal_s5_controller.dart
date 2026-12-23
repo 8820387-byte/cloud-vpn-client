@@ -7,7 +7,7 @@ extension PersonalS5Controller on AppController {
         !session.belongs(profile.id, profile.url) ||
         profile.overrideData.enable ||
         _ref.read(scriptStateProvider).currentScript != null) {
-      throw const S5Issue('请使用未启用覆写和脚本的 Cloud 官方订阅。');
+      throw const S5Issue('请使用未启用覆写和脚本的跃连 VPN 官方订阅。');
     }
     final quota = profile.subscriptionInfo;
     PersonalS5.checkQuota(

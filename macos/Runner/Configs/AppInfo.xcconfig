@@ -8,7 +8,7 @@ PRODUCT_NAME = Cloud
 PRODUCT_BUNDLE_IDENTIFIER = com.follow.clash
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 iHezu Cloud. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 跃连 VPN. All rights reserved.
 
 // Generated per core architecture by the Mac build. Contains only public data.
 #include? "CloudUpdates.generated.xcconfig"

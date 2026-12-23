@@ -117,18 +117,21 @@ class CloudBrand extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.waves_rounded,
-                size: 26,
-                color: Theme.of(context).colorScheme.primary,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(7),
+                child: Image.asset(
+                  'assets/images/icon.png',
+                  width: 26,
+                  height: 26,
+                ),
               ),
-              const SizedBox(width: 7),
+              const SizedBox(width: 8),
               const Text(
-                'Cloud',
+                '跃连 VPN',
                 style: TextStyle(
-                  fontSize: 23,
+                  fontSize: 19,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: -1.2,
+                  letterSpacing: -.4,
                 ),
               ),
             ],

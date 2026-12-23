@@ -2249,10 +2249,10 @@ class AppLocalizations {
     );
   }
 
-  /// `Keep Cloud. up to date for a reliable connection. Save your settings before installing an update. Your proxy will disconnect briefly during installation.`
+  /// `Keep 跃连 VPN up to date for a reliable connection. Save your settings before installing an update. Your proxy will disconnect briefly during installation.`
   String get disclaimerDesc {
     return Intl.message(
-      'Keep Cloud. up to date for a reliable connection. Save your settings before installing an update. Your proxy will disconnect briefly during installation.',
+      'Keep 跃连 VPN up to date for a reliable connection. Save your settings before installing an update. Your proxy will disconnect briefly during installation.',
       name: 'disclaimerDesc',
       desc: '',
       args: [],

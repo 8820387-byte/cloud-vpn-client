@@ -142,7 +142,7 @@ class _ProtectionPageState extends ConsumerState<ProtectionPage>
                                       fontWeight: FontWeight.w600)),
                               const SizedBox(height: 10),
                               const Text(
-                                  '1. 在系统 VPN 列表中，点 Cloud 右侧的设置。\n2. 开启「始终开启 VPN」。\n3. 开启「阻止无 VPN 连接」。',
+                                  '1. 在系统 VPN 列表中，点「跃连 VPN」右侧的设置。\n2. 开启「始终开启 VPN」。\n3. 开启「阻止无 VPN 连接」。',
                                   style: TextStyle(height: 1.65)),
                               const SizedBox(height: 10),
                               const Text(
@@ -323,7 +323,7 @@ class WifiLoginNotice extends StatelessWidget {
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('此 Wi-Fi 需要登录',
                   style: Theme.of(context).textTheme.titleMedium),
-              const Text('请先完成 Wi-Fi 认证。Cloud 会保留当前的 VPN 和断网锁设置。'),
+              const Text('请先完成 Wi-Fi 认证。跃连 VPN 会保留当前的 VPN 和断网锁设置。'),
               Wrap(spacing: 8, children: [
                 TextButton(
                     onPressed: () async {

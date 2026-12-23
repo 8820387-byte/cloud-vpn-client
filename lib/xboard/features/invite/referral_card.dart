@@ -118,7 +118,7 @@ class ReferralCardState extends State<ReferralCard> {
         return;
       }
     } catch (_) {}
-    _notice('请在 Cloud 官网打开邀请详情。');
+    _notice('请在跃连 VPN 官网打开邀请详情。');
   }
 
   @override

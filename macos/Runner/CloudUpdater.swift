@@ -91,7 +91,7 @@ final class CloudUpdater: NSObject, SPUUpdaterDelegate {
 
     private func check() {
         guard let updater = controller?.updater else {
-            notify("此版本未启用在线更新", "请使用带有更新签名和匹配架构的 Cloud. 安装包。")
+            notify("此版本未启用在线更新", "请使用带有更新签名和匹配架构的跃连 VPN 安装包。")
             return
         }
         NSApp.activate(ignoringOtherApps: true)

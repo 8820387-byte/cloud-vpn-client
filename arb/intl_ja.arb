@@ -290,7 +290,7 @@
   "action_proxy": "システムプロキシ",
   "action_tun": "TUN",
   "disclaimer": "重要なお知らせ",
-  "disclaimerDesc": "接続を安定させるため、Cloud. を最新の状態に保ってください。更新前に設定を保存してください。インストール中はプロキシの接続が一時的に切れます。",
+  "disclaimerDesc": "接続を安定させるため、跃连 VPN を最新の状態に保ってください。更新前に設定を保存してください。インストール中はプロキシの接続が一時的に切れます。",
   "agree": "同意",
   "hotkeyManagement": "ホットキー管理",
   "hotkeyManagementDesc": "キーボードでアプリを制御",

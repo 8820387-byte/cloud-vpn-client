@@ -342,7 +342,7 @@ class _SupportState extends State<OnlineSupportPage>
                           ? '历史对话'
                           : waiting
                               ? '已发送，等待客服回复'
-                              : 'Cloud 客户支持',
+                              : '跃连 VPN 客户支持',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(

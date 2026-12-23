@@ -74,7 +74,7 @@ class _InvitePageState extends ConsumerState<InvitePage> with PageMixin {
                       CloudAccountMenu(
                           email: ref.watch(
                                   xboardUserProvider.select((s) => s.email)) ??
-                              'Cloud',
+                              '跃连 VPN',
                           actions: [
                             () => Navigator.push(
                                 context,

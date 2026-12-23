@@ -154,7 +154,7 @@ Future<void> _service(List<String> flags) async {
   await globalState.init();
   if (quickStart && upgradeGate.blocked) {
     try {
-      await app?.tip('请先打开 Cloud. 完成升级复核。');
+      await app?.tip('请先打开跃连 VPN 完成升级复核。');
     } finally {
       await vpn?.stop();
       exit(0);

@@ -543,7 +543,7 @@ class _PersonalS5FormState extends State<PersonalS5Form> {
         ] else ...[
           _heading(context, '当前连接', Icons.shield_outlined),
           const SizedBox(height: 12),
-          const Text('正在通过 Cloud 使用你的 S5。断开后恢复原订阅，并清除本次填写的代理信息。'),
+          const Text('正在通过跃连 VPN 使用你的 S5。断开后恢复原订阅，并清除本次填写的代理信息。'),
         ],
         const SizedBox(height: 12),
         if (_message != null)

@@ -110,7 +110,7 @@ class FlClashVpnService : VpnService(), BaseServiceInterface {
                     }
                 }
             }
-            setSession("FlClash")
+            setSession("跃连 VPN")
             setBlocking(false)
             if (Build.VERSION.SDK_INT >= 29) {
                 setMetered(false)

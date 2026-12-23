@@ -27,7 +27,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   late XBoardStorageService _storageService;
   
   // 从配置文件加载的应用信息
-  String _appTitle = 'Cloud.';
+  String _appTitle = '跃连 VPN';
   String _appWebsite = 'cloud.ihezu.me';
   
   @override

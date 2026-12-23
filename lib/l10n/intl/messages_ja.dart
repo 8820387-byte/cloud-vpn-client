@@ -200,7 +200,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "direct": MessageLookupByLibrary.simpleMessage("ダイレクト"),
     "disclaimer": MessageLookupByLibrary.simpleMessage("重要なお知らせ"),
     "disclaimerDesc": MessageLookupByLibrary.simpleMessage(
-      "接続を安定させるため、Cloud. を最新の状態に保ってください。更新前に設定を保存してください。インストール中はプロキシの接続が一時的に切れます。",
+      "接続を安定させるため、跃连 VPN を最新の状態に保ってください。更新前に設定を保存してください。インストール中はプロキシの接続が一時的に切れます。",
     ),
     "discoverNewVersion": MessageLookupByLibrary.simpleMessage("新バージョンを発見"),
     "discovery": MessageLookupByLibrary.simpleMessage("新しいバージョンを発見"),

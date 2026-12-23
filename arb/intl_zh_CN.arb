@@ -292,7 +292,7 @@
   "action_proxy": "系统代理",
   "action_tun": "虚拟网卡",
   "disclaimer": "重要提示",
-  "disclaimerDesc": "请及时更新 Cloud.，以保持连接稳定。安装前请保存配置，安装期间代理会暂时断开。",
+  "disclaimerDesc": "请及时更新跃连 VPN，以保持连接稳定。安装前请保存配置，安装期间代理会暂时断开。",
   "agree": "同意",
   "hotkeyManagement": "快捷键管理",
   "hotkeyManagementDesc": "使用键盘控制应用程序",

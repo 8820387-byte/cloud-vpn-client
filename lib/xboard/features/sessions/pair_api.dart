@@ -21,7 +21,7 @@ String pairHandle(Object? value) {
 
 String scanPairCode(String? value) {
   if (value == null || !value.startsWith(pairPrefix)) {
-    throw const PairFailure('请扫描 Cloud「登录设备」内生成的二维码。');
+    throw const PairFailure('请扫描跃连 VPN「登录设备」内生成的二维码。');
   }
   return pairHandle(value.substring(pairPrefix.length));
 }

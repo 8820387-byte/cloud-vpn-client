@@ -34,7 +34,7 @@ class _DesktopUpdateState extends ConsumerState<DesktopUpdate> {
     final label = busy ? '检查中' : '检查更新';
     final version = globalState.packageInfo.version;
     return Tooltip(
-        message: 'Cloud $version · $label',
+        message: '跃连 VPN $version · $label',
         child: TextButton(
             style: TextButton.styleFrom(
                 padding:
@@ -96,11 +96,13 @@ class DesktopNavigation extends ConsumerWidget {
                   if (full) ...[
                     const SizedBox(width: 12),
                     const Flexible(
-                        child: Text('Cloud',
+                        child: Text('跃连 VPN',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                                 fontWeight: FontWeight.w800,
-                                fontSize: 23,
-                                letterSpacing: -.8)))
+                                fontSize: 19,
+                                letterSpacing: -.4)))
                   ]
                 ]),
                 const SizedBox(height: 27),

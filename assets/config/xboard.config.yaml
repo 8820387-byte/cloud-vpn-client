@@ -43,7 +43,7 @@ xboard:
 
   # 应用信息
   app:
-    title: Cloud.
+    title: 跃连 VPN
     website: cloud.ihezu.me
 
   # 订阅配置（直接使用 cloud.ihezu.me 标准 Mihomo/ClashMeta 订阅）

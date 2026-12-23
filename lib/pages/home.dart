@@ -47,7 +47,7 @@ class HomePage extends StatelessWidget {
           final bottomNavigationBar = viewMode != ViewMode.mobile ? null :
             (Platform.isWindows || Platform.isMacOS) ? Column(mainAxisSize:MainAxisSize.min,children:[
               Row(mainAxisAlignment:MainAxisAlignment.center,children:[
-                Text('Cloud ${globalState.packageInfo.version}'),
+                Text('跃连 VPN ${globalState.packageInfo.version}'),
                 const SizedBox(width:12),const DesktopUpdate()]),navigationBar
             ]) : navigationBar;
           final sideNavigationBar =

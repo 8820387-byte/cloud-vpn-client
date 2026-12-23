@@ -205,7 +205,7 @@ class _PairState extends State<DevicePairPage> with WidgetsBindingObserver {
                             const Text('扫描另一台设备上「登录设备」里的二维码。仅扫描你自己的设备。',
                                 textAlign: TextAlign.center),
                           ] else if (!widget.phone && id != null) ...[
-                            Text('用 Cloud 手机端扫码',
+                            Text('用跃连 VPN 手机端扫码',
                                 style: theme.textTheme.titleLarge),
                             const SizedBox(height: 16),
                             DecoratedBox(

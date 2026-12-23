@@ -8,8 +8,8 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/material.dart';
 
-const appName = "Cloud.";
-const appNameEn = "Cloud"; // 用于 HTTP User-Agent 的英文名称
+const appName = "跃连 VPN";
+const appNameEn = "Cloud"; // 用于 HTTP User-Agent、TUN 网卡与系统任务的英文标识
 const appHelperService = "FlClashHelperService";
 const coreName = "clash.meta";
 const browserUa =

@@ -44,7 +44,7 @@ class PersonalS5 {
   static String _key(String id, String source) {
     final token = profileCredential(source);
     if (!privateProfileEnabled || id.isEmpty || token == null) {
-      throw const S5Issue('请使用 Cloud 官方账号订阅。');
+      throw const S5Issue('请使用跃连 VPN 官方账号订阅。');
     }
     return sha256.convert(utf8.encode('$id\n$token')).toString();
   }
@@ -183,7 +183,7 @@ class PersonalS5 {
       return const S5Issue('代理未能通过 HTTPS 检测。请检查服务商是否允许访问外部网站。');
     }
     if (issues.contains('dial')) {
-      return const S5Issue('Cloud 入口无法连到代理，请检查地址、端口、白名单和代理是否在线。');
+      return const S5Issue('跃连 VPN 入口无法连到代理，请检查地址、端口、白名单和代理是否在线。');
     }
     if (issues.contains('timeout')) {
       return const S5Issue('代理响应超时。请检查网络、端口或稍后重试。');
@@ -233,7 +233,7 @@ class PersonalS5 {
   // Only the authenticated AnyTLS edges already granted in this profile.
   List<Map<String, dynamic>> _edges(Map<String, dynamic> input) {
     final groups = input['proxy-groups'], nodes = input['proxies'];
-    const unavailable = S5Issue('未找到套餐内的 Cloud 加速入口，请刷新官方订阅。');
+    const unavailable = S5Issue('未找到套餐内的跃连 VPN 加速入口，请刷新官方订阅。');
     if (groups is! List || nodes is! List) throw unavailable;
     final all = <String, Map>{};
     for (final item in [...groups, ...nodes]) {

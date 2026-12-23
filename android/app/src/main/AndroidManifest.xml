@@ -46,7 +46,7 @@
         android:hardwareAccelerated="true"
         android:icon="@mipmap/cloud_launcher"
         android:roundIcon="@mipmap/cloud_launcher"
-        android:label="Cloud.">
+        android:label="跃连 VPN">
         <activity
             android:name="com.follow.clash.MainActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"

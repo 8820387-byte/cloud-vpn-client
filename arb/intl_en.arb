@@ -290,7 +290,7 @@
   "action_proxy": "System proxy",
   "action_tun": "TUN",
   "disclaimer": "Important Notice",
-  "disclaimerDesc": "Keep Cloud. up to date for a reliable connection. Save your settings before installing an update. Your proxy will disconnect briefly during installation.",
+  "disclaimerDesc": "Keep 跃连 VPN up to date for a reliable connection. Save your settings before installing an update. Your proxy will disconnect briefly during installation.",
   "agree": "Agree",
   "hotkeyManagement": "Hotkey Management",
   "hotkeyManagementDesc": "Use keyboard to control applications",

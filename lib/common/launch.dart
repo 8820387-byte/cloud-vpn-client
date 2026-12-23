@@ -12,7 +12,7 @@ class AutoLaunch {
 
   AutoLaunch._internal() {
     launchAtStartup.setup(
-      appName: appName,
+      appName: appNameEn,
       appPath: Platform.resolvedExecutable,
     );
   }

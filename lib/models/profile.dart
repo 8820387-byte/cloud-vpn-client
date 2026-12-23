@@ -173,7 +173,7 @@ extension ProfileExtension on Profile {
     if (credential != null) {
       final profile = await fetchPrivateProfile(credential);
       return copyWith(
-        label: label ?? 'Cloud',
+        label: label ?? '跃连 VPN',
         subscriptionInfo: SubscriptionInfo.formHString(profile.usage),
       ).saveFile(profile.data, canWrite: canWrite);
     }
