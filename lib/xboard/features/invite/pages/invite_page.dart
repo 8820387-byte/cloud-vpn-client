@@ -1,4 +1,5 @@
 import 'package:fl_clash/xboard/features/shared/widgets/cloud_connection.dart';
+import 'package:fl_clash/views/tools.dart';
 import 'package:flutter/material.dart';
 import '../../subscription/widgets/subscription_usage_card.dart';
 import 'package:fl_clash/views/config/protection.dart';
@@ -101,6 +102,14 @@ class _InvitePageState extends ConsumerState<InvitePage> with PageMixin {
                                 MaterialPageRoute(builder: (_) => const PersonalS5Page())),
                             () => Navigator.push(context,
                                 MaterialPageRoute(builder: (_) => const WifiSharePage())),
+                            () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => Scaffold(
+                                        appBar:
+                                            AppBar(title: const Text('设置')),
+                                        body: const SafeArea(
+                                            child: ToolsView())))),
                           ]),
                       const SizedBox(height: 16),
                       if (quota != null && quota.total > 0) ...[

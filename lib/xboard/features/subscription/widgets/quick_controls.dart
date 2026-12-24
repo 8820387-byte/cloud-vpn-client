@@ -229,8 +229,8 @@ class _ControlsState extends ConsumerState<_Controls>
                   subtitle: Text(enabled
                       ? rules
                           ? '今日拦截 ${ProtectionStats.today.value} 次 · ${ProtectionStats.domains.length} 条域名规则'
-                          : '切换到规则模式后生效'
-                      : '在规则模式下过滤常见广告域名'),
+                          : '切换到极速模式后生效'
+                      : '在极速模式下过滤常见广告域名'),
                   value: enabled,
                   onChanged: _busy ? null : (next) => guard(() => ads(next)),
                 );

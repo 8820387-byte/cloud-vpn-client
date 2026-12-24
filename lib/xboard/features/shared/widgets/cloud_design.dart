@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'cloud_glass.dart';
+import 'cloud_sheet.dart';
 
 /// The customer-facing screens share a palette. Leave other routes and the
 /// user's brightness, fonts, accessibility overrides and locale intact.
@@ -369,9 +370,8 @@ class CloudHorizon extends StatelessWidget {
 
 class CloudPlanTile extends StatelessWidget {
   final String name, price, period, traffic, speed;
-  final String? unit;
+  final String? unit, art;
   final bool recommended;
-  final Widget? description;
   final VoidCallback onOpen;
   const CloudPlanTile({
     super.key,
@@ -382,133 +382,132 @@ class CloudPlanTile extends StatelessWidget {
     required this.speed,
     required this.unit,
     required this.recommended,
-    required this.description,
     required this.onOpen,
+    this.art,
   });
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
-    return CloudSurface(
-      padding: const EdgeInsets.all(19),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
+    final small = TextStyle(
+      fontSize: 14,
+      height: 1.5,
+      color: c.onSurfaceVariant,
+    );
+    return Semantics(
+      button: true,
+      child: Material(
+        color: recommended ? c.primaryContainer : c.surfaceContainerLow,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(
+            color: recommended ? c.primary : c.outlineVariant,
+            width: recommended ? 1.6 : .7,
+          ),
+        ),
+        child: InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.all(15),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TripArt(art, icon: Icons.shopping_bag_outlined, size: 58),
+                    const Spacer(),
+                    if (recommended)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.primary,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          '推荐',
+                          style: TextStyle(
+                            color: c.onPrimary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
                   name,
                   style: const TextStyle(
-                    fontSize: 18,
+                    fontSize: 17,
+                    height: 1.35,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
-              if (recommended)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.primaryContainer,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    '推荐',
-                    style: TextStyle(
-                      color: c.primary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
+                const SizedBox(height: 2),
+                Text(traffic, style: small),
+                Text('$period · $speed', style: small),
+                const SizedBox(height: 8),
+                Text(
+                  price,
+                  style: const TextStyle(
+                    fontSize: 28,
+                    height: 1.2,
+                    letterSpacing: -.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 9,
-            children: [
-              Text(
-                price,
-                style: const TextStyle(
-                  fontSize: 32,
-                  height: 1.22,
-                  letterSpacing: -1,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Text(
-                period,
-                style: TextStyle(color: c.onSurfaceVariant, fontSize: 14),
-              ),
-            ],
-          ),
-          if (unit != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Text(
-                unit!,
-                style: TextStyle(fontSize: 13, color: c.onSurfaceVariant),
-              ),
+                if (unit != null)
+                  Text(unit!, style: small.copyWith(fontSize: 13)),
+              ],
             ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 18,
-            runSpacing: 8,
-            children: [
-              for (final item in [
-                (Icons.donut_large_rounded, traffic),
-                (Icons.speed_rounded, speed),
-              ])
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(item.$1, color: c.primary, size: 17),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        item.$2,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-            ],
           ),
-          if (description != null) ...[
-            const SizedBox(height: 13),
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: const EdgeInsets.only(bottom: 8),
-              shape: const Border(),
-              collapsedShape: const Border(),
-              title: Text(
-                '套餐说明',
-                style: TextStyle(color: c.onSurfaceVariant, fontSize: 14),
-              ),
-              children: [description!],
-            ),
-          ],
-          const SizedBox(height: 14),
-          FilledButton(
-            onPressed: onOpen,
-            style: recommended
-                ? null
-                : FilledButton.styleFrom(
-                    backgroundColor: c.primaryContainer,
-                    foregroundColor: c.primary,
-                  ),
-            child: const Text('选择套餐'),
-          ),
-        ],
+        ),
       ),
     );
   }
+}
+
+/// Two cards per row on a phone, more on wide windows, one with large text.
+/// Cards in the same row share a height.
+class CloudPlanGrid extends StatelessWidget {
+  final List<Widget> children;
+  const CloudPlanGrid({super.key, required this.children});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) {
+          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+          final columns =
+              ((box.maxWidth + 12) / (140 * scale + 12)).floor().clamp(1, 4);
+          return Column(
+            children: [
+              for (var i = 0; i < children.length; i += columns)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var j = i; j < i + columns; j++) ...[
+                          if (j > i) const SizedBox(width: 12),
+                          Expanded(
+                            child: j < children.length
+                                ? children[j]
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      );
 }
 
 class CloudUsage extends StatelessWidget {

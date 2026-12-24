@@ -76,9 +76,9 @@ void main() {
       await tester.tapAt(tester.getBottomLeft(latency) + const Offset(20, -4));
       expect(tests, 2);
       expect(routes, 0);
-      await tester.tap(find.text('日本 · 东京'));
+      await tester.tap(find.text('日本 · 东京', findRichText: true));
       await tester.tap(find.byIcon(Icons.chevron_right_rounded).first);
-      await tester.tap(find.text('独享住宅 IP'));
+      await tester.tap(find.text('独享住宅 IP', findRichText: true).first);
       expect(routes, 2);
       expect(passes, 1);
       expect(tests, 2);
@@ -206,7 +206,7 @@ void main() {
                 active: 0,
                 onChange: (i) => selected = i),
             CloudSegments(
-                labels: const ['周期套餐', '流量包', '独享 IP'],
+                labels: const ['周期套餐', '流量包', '独享住宅 IP'],
                 active: 0,
                 onChange: (i) => selected = i + 2),
           ]),
@@ -218,7 +218,7 @@ void main() {
       expect(selected, 9);
       await tester.tap(find.text('安全模式'));
       expect(selected, 1);
-      await tester.tap(find.text('独享 IP'));
+      await tester.tap(find.text('独享住宅 IP', findRichText: true).first);
       expect(selected, 4);
       await tester.pumpWidget(shell(
           SingleChildScrollView(
@@ -230,16 +230,12 @@ void main() {
                   speed: '最高 100 Mbps',
                   unit: '折合 ¥90.67 / 月',
                   recommended: true,
-                  description: const Text('订阅详情'),
                   onOpen: () => selected = 10)),
           scale: 1.4,
           night: night));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('套餐说明'));
-      await tester.pumpAndSettle();
-      expect(find.text('订阅详情'), findsOneWidget);
-      await tester.ensureVisible(find.text('选择套餐'));
-      await tester.tap(find.text('选择套餐'));
+      await tester.ensureVisible(find.text('¥1088.00'));
+      await tester.tap(find.text('¥1088.00'));
       expect(selected, 10);
       await tester.pumpWidget(shell(
           SingleChildScrollView(

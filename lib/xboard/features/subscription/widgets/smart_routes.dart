@@ -3,6 +3,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/widgets/text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/widgets/cloud_design.dart';
@@ -50,7 +51,7 @@ class SmartRoutes extends ConsumerWidget {
                     : Icons.auto_awesome_outlined),
                 title: Text(g.name == mediaGroup ? '流媒体' : 'AI 服务'),
                 trailing: const Icon(Icons.expand_more_rounded),
-                subtitle: Text(mode != Mode.rule
+                subtitle: _flag(context, mode != Mode.rule
                     ? '请切换到极速模式'
                     : locked
                         ? '独享线路已锁定'
@@ -58,6 +59,17 @@ class SmartRoutes extends ConsumerWidget {
                 onTap: () => choose(context, g,
                     locked: locked, requireRules: mode != Mode.rule)),
         ]));
+  }
+
+  // Windows has no flag glyphs, so the bundled emoji font draws them.
+  Widget _flag(BuildContext context, String text, {bool title = false}) {
+    final theme = Theme.of(context);
+    return EmojiText(text,
+        style: (title ? theme.textTheme.bodyLarge : theme.textTheme.bodyMedium)
+            ?.copyWith(
+                color: title
+                    ? theme.colorScheme.onSurface
+                    : theme.colorScheme.onSurfaceVariant));
   }
 
   String label(String s) => ['Cloud', '🤖 AI 服务', ''].contains(s)
@@ -93,7 +105,7 @@ class SmartRoutes extends ConsumerWidget {
                           : '只列出近期通过检测的地区。同地区有多条线路时自动切换。')),
                   for (final p in options)
                     ListTile(
-                        title: Text(label(p.name)),
+                        title: _flag(ctx, label(p.name), title: true),
                         selected: p.name == g.now,
                         trailing: p.name == g.now
                             ? const Icon(Icons.check_rounded)

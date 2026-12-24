@@ -1,4 +1,6 @@
 import 'package:fl_clash/xboard/features/shared/widgets/cloud_connection.dart';
+import 'package:fl_clash/xboard/features/shared/widgets/cloud_sheet.dart';
+import 'package:fl_clash/xboard/features/shared/widgets/route_picker.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/views/proxies/proxies.dart';
@@ -73,8 +75,18 @@ class _NodeSelectorBarState extends ConsumerState<NodeSelectorBar> {
     return CloudRouteTile(
         title: currentProxy.name,
         latency: _buildProxyLatency(currentProxy),
-        onOpen: () => _openRoutes(context));
+        onOpen: () => _pickRoute(context, currentGroup.name));
   }
+
+  void _pickRoute(BuildContext context, String groupName) =>
+      showCloudSheet<void>(
+          context,
+          (sheet) => RoutePicker(
+              groupName: groupName,
+              onMore: () {
+                Navigator.pop(sheet);
+                if (mounted) _openRoutes(context);
+              }));
 
   void _openRoutes(BuildContext context) {
     final theme = Theme.of(context);

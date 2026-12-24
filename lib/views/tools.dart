@@ -8,7 +8,6 @@ import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/about.dart';
 import 'package:fl_clash/views/access.dart';
 import 'package:fl_clash/views/application_setting.dart';
-import 'package:fl_clash/views/config/config.dart';
 import 'package:fl_clash/views/hotkey.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/material.dart';
@@ -74,7 +73,6 @@ class _ToolboxViewState extends ConsumerState<ToolsView> {
         if (system.isDesktop) _HotkeyItem(),
         if (Platform.isWindows) _LoopbackItem(),
         if (Platform.isAndroid) _AccessItem(),
-        _ConfigItem(),
         _SettingItem(),
       ],
     );
@@ -206,23 +204,6 @@ class _AccessItem extends StatelessWidget {
       delegate: OpenDelegate(
         title: appLocalizations.appAccessControl,
         widget: const AccessView(),
-      ),
-    );
-  }
-}
-
-class _ConfigItem extends StatelessWidget {
-  const _ConfigItem();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListItem.open(
-      leading: const Icon(Icons.edit),
-      title: Text(appLocalizations.basicConfig),
-      subtitle: Text(appLocalizations.basicConfigDesc),
-      delegate: OpenDelegate(
-        title: appLocalizations.override,
-        widget: const ConfigView(),
       ),
     );
   }

@@ -64,7 +64,7 @@ class _SiteRoutesPageState extends State<SiteRoutesPage> {
   Widget build(BuildContext context) {
     final disabled = routes == null || saving;
     return Scaffold(
-      appBar: AppBar(title: const Text('网站分流微调')),
+      appBar: AppBar(title: const Text('网站分流')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         const Text('仅在极速模式下对新连接生效，包含子域名。更具体的域名优先。强制直连会绕过代理，请谨慎选择。'),
         const SizedBox(height: 16),

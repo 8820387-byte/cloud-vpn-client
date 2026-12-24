@@ -28,7 +28,7 @@ class PersonalS5Page extends ConsumerWidget {
     return PersonalS5Form(
       key: ValueKey(profile?.id),
       remaining: left == null
-          ? '请先刷新订阅'
+          ? '暂未读取到套餐'
           : '${(left / 1073741824).toStringAsFixed(2)} GB',
       start: (ip, port, user, password, tls, udp, approvePlain) async {
         if (!authenticated || profile == null) {
@@ -341,7 +341,7 @@ class _PersonalS5FormState extends State<PersonalS5Form> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const Text(
+                  if (widget.remaining.endsWith('GB')) const Text(
                     '套餐剩余',
                     style: TextStyle(color: Color(0xffdeebff)),
                   ),

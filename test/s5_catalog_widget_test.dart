@@ -37,10 +37,10 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          expect(find.text('S5 独享代理'), findsOneWidget);
+          expect(find.widgetWithText(AppBar, '独享住宅 IP'), findsOneWidget);
           expect(find.text('我的独享'), findsOneWidget);
           expect(find.widgetWithText(ChoiceChip, '选购套餐'), findsOneWidget);
-          expect(find.text('独享住宅 IP'), findsOneWidget);
+          expect(find.text('独享住宅 IP'), findsNWidgets(2));
           expect(find.text('预计 ¥35'), findsOneWidget);
           expect(find.text('备注（选填）'), findsOneWidget);
 
@@ -67,7 +67,7 @@ void main() {
           expect(find.textContaining('工单'), findsNothing);
           final chat =
               tester.widget<OnlineSupportPage>(find.byType(OnlineSupportPage));
-          expect(chat.subject, 'S5 独享代理地区定制');
+          expect(chat.subject, '独享住宅 IP 地区定制');
           expect(chat.messageHint, '请填写希望开通的地区、带宽和使用时长。');
           expect(find.text('登录状态已变化，请重新登录后打开客服。'), findsOneWidget);
           await tester.pageBack();

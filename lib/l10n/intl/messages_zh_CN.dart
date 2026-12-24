@@ -106,7 +106,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "action_mode": MessageLookupByLibrary.simpleMessage("切换模式"),
     "action_proxy": MessageLookupByLibrary.simpleMessage("系统代理"),
     "action_start": MessageLookupByLibrary.simpleMessage("启动/停止"),
-    "action_tun": MessageLookupByLibrary.simpleMessage("虚拟网卡"),
+    "action_tun": MessageLookupByLibrary.simpleMessage("接管全部应用流量"),
     "action_view": MessageLookupByLibrary.simpleMessage("显示/隐藏"),
     "add": MessageLookupByLibrary.simpleMessage("添加"),
     "addRule": MessageLookupByLibrary.simpleMessage("添加规则"),
@@ -728,7 +728,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "transferSuccessMsg": m26,
     "transferToWallet": MessageLookupByLibrary.simpleMessage("划转到钱包"),
     "transferring": MessageLookupByLibrary.simpleMessage("正在划转..."),
-    "tun": MessageLookupByLibrary.simpleMessage("虚拟网卡"),
+    "tun": MessageLookupByLibrary.simpleMessage("接管全部应用流量"),
     "tunDesc": MessageLookupByLibrary.simpleMessage("仅在管理员模式生效"),
     "twoColumns": MessageLookupByLibrary.simpleMessage("两列"),
     "unableToUpdateCurrentProfileDesc": MessageLookupByLibrary.simpleMessage(

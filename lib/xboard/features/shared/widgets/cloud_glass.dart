@@ -1,3 +1,4 @@
+import 'package:fl_clash/widgets/text.dart';
 import 'package:flutter/material.dart';
 
 /// Optical edges and reflected light painted locally on the otherwise flat
@@ -222,11 +223,11 @@ class CloudGlassRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
+                      EmojiText(
                         title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                        style: DefaultTextStyle.of(context).style.copyWith(
                           fontSize: 16,
                           height: 1.35,
                           fontWeight: FontWeight.w700,

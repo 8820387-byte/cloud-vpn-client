@@ -3,9 +3,12 @@ import 'package:fl_clash/xboard/features/auth/providers/xboard_user_provider.dar
 import 'package:fl_clash/xboard/sdk/xboard_sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../shared/widgets/cloud_sheet.dart';
+import '../models/checkout_api.dart';
 import '../models/checkout_options.dart';
 import '../models/plan_options.dart';
 import 'payment_gateway_page.dart';
+import '../widgets/plan_description_widget.dart';
 import 'coin_checkout.dart';
 import '../models/coin_invoice.dart';
 import '../../online_support/online_support.dart';
@@ -13,8 +16,24 @@ import '../../online_support/online_support.dart';
 class PlanPurchasePage extends ConsumerStatefulWidget {
   final PlanData plan;
   final PlanCategory? category;
+  final CheckoutApi api;
 
-  const PlanPurchasePage({super.key, required this.plan, this.category});
+  const PlanPurchasePage({
+    super.key,
+    required this.plan,
+    this.category,
+    this.api = const CheckoutApi(),
+  });
+
+  static Future<void> show(
+    BuildContext context,
+    PlanData plan,
+    PlanCategory category,
+  ) =>
+      showCloudSheet<void>(
+        context,
+        (_) => PlanPurchasePage(plan: plan, category: category),
+      );
 
   @override
   ConsumerState<PlanPurchasePage> createState() => _PlanPurchasePageState();
@@ -33,9 +52,9 @@ class _PlanPurchasePageState extends ConsumerState<PlanPurchasePage> {
   double? _balance;
   bool _busy = true;
   bool _couponValid = false;
+  bool _couponOpen = false;
+  CheckoutApi get _api => widget.api;
   bool get _hasOrder => _tradeNo != null;
-
-  String _money(double value) => '¥${value.toStringAsFixed(2)}';
 
   @override
   void initState() {
@@ -60,14 +79,13 @@ class _PlanPurchasePageState extends ConsumerState<PlanPurchasePage> {
   Future<void> _load() async {
     try {
       await Future.wait([
-        XBoardSDK.getUserInfo().then((user) {
-          _balance = user?.balanceInYuan;
-        }),
-        XBoardSDK.getPaymentMethods().then((methods) {
+        _api.balance().then((value) => _balance = value),
+        _api.methods().then((methods) {
           _methods =
               methods.where((m) => m.isAvailable && m.id.isNotEmpty).toList();
+          _method = _methods.firstOrNull;
         }),
-        XBoardSDK.getOrders().then((orders) {
+        _api.orders().then((orders) {
           _pending = orders
               .where((o) => o.status == 0 && isTradeNo(o.tradeNo))
               .firstOrNull;
@@ -85,10 +103,7 @@ class _PlanPurchasePageState extends ConsumerState<PlanPurchasePage> {
       _busy = true;
       _message = null;
     });
-    final valid = await XBoardSDK.checkCoupon(
-      code: code,
-      planId: widget.plan.id,
-    );
+    final valid = await _api.checkCoupon(code, widget.plan.id);
     if (!mounted) return;
     setState(() {
       _couponValid = valid && _coupon.text.trim() == code;
@@ -110,20 +125,16 @@ class _PlanPurchasePageState extends ConsumerState<PlanPurchasePage> {
       _message = null;
     });
     try {
-      final response = await XBoardSDK.order.createOrder(
-        planId: widget.plan.id,
-        period: selection.period,
-        couponCode: coupon.isEmpty ? null : coupon,
-      );
-      final trade = response.data;
-      if (!response.success || !isTradeNo(trade)) {
+      final trade = await _api.create(
+          widget.plan.id, selection.period, coupon.isEmpty ? null : coupon);
+      if (!isTradeNo(trade)) {
         throw const FormatException();
       }
       _tradeNo = trade;
       await _readOrder();
     } catch (_) {
       // If the response was lost, look up the server's order before any retry.
-      final orders = await XBoardSDK.getOrders();
+      final orders = await _api.orders();
       _pending = orders
           .where((o) => o.status == 0 && isTradeNo(o.tradeNo))
           .firstOrNull;
@@ -133,10 +144,22 @@ class _PlanPurchasePageState extends ConsumerState<PlanPurchasePage> {
     }
   }
 
+  /// One tap creates the order and opens the payment, but only while the server
+  /// charges exactly the price on screen. Otherwise the customer sees the final
+  /// amount and confirms it.
+  Future<void> _checkout() async {
+    final shown = _selection?.price;
+    final method = _method;
+    if (shown == null) return;
+    await _create();
+    if (!mounted || method == null || _order?.status != 0) return;
+    if (sameAmount(_order?.totalAmount, shown)) await _pay();
+  }
+
   Future<void> _readOrder() async {
     final trade = _tradeNo;
     if (trade == null) return;
-    final order = await XBoardSDK.getOrderByTradeNo(trade);
+    final order = await _api.order(trade);
     if (!mounted) return;
     if (order == null ||
         order.tradeNo != trade ||
@@ -180,7 +203,7 @@ class _PlanPurchasePageState extends ConsumerState<PlanPurchasePage> {
     });
     try {
       final chosen = _method?.id;
-      final methods = await XBoardSDK.getPaymentMethods();
+      final methods = await _api.methods();
       _methods =
           methods.where((m) => m.isAvailable && m.id.isNotEmpty).toList();
       _method = _methods.where((v) => v.id == chosen).firstOrNull;
@@ -215,7 +238,7 @@ class _PlanPurchasePageState extends ConsumerState<PlanPurchasePage> {
       _busy = true;
       _message = null;
     });
-    final ok = await XBoardSDK.cancelOrder(trade);
+    final ok = await _api.cancel(trade);
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -249,12 +272,9 @@ class _PlanPurchasePageState extends ConsumerState<PlanPurchasePage> {
         _message = '订单金额已变更，请再次确认。';
         return;
       }
-      final response = await XBoardSDK.payment.submitOrderPayment(
-        PaymentRequest(tradeNo: trade, method: amount == 0 ? '0' : method!.id),
-      );
+      final result = await _api.pay(trade, amount == 0 ? '0' : method!.id);
       if (!mounted) return;
-      final result = response.data;
-      if (!response.success || result == null) throw const FormatException();
+      if (result == null) throw const FormatException();
       final code = checkoutPayload(result);
       if (code == null) throw const FormatException();
       final network = CoinNetwork.method(method?.id);
@@ -312,262 +332,319 @@ class _PlanPurchasePageState extends ConsumerState<PlanPurchasePage> {
 
   Widget _choices(ThemeData theme) {
     final c = theme.colorScheme;
+    if (_methods.isEmpty) {
+      return Text(_busy ? '正在读取付款方式…' : '暂无可用付款方式，请刷新重试。',
+          style: TextStyle(color: c.onSurfaceVariant));
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('选择支付方式', style: theme.textTheme.titleMedium),
-        if (_methods.isEmpty) const Text('暂无可用支付方式，请刷新重试。'),
-        for (final m in _methods)
-          Builder(
-            builder: (_) {
-              final network = CoinNetwork.method(m.id);
-              final color = switch (network) {
-                CoinNetwork.tron => const Color(0xff108669),
-                CoinNetwork.base => const Color(0xff2464dc),
-                null => const Color(0xff147cfa),
-              };
-              final selected = m.id == _method?.id;
-              final detail = [
-                if (network != null)
-                  network == CoinNetwork.base
-                      ? 'Base 主网 · 原生 USDC'
-                      : 'TRON · TRC20',
-                if (m.feePercent > 0) '手续费 ${m.feePercent}%',
-              ].join(' · ');
-              return Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Material(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(
-                      color: selected ? c.primary : c.outlineVariant,
-                      width: selected ? 1.5 : 1,
-                    ),
-                  ),
-                  color: selected ? c.primaryContainer : c.surfaceContainerLow,
-                  clipBehavior: Clip.antiAlias,
-                  child: ListTile(
-                    enabled: !_busy,
-                    selected: selected,
-                    onTap: () => setState(() => _method = m),
-                    leading: CircleAvatar(
-                      radius: 17,
-                      backgroundColor: color,
-                      child: network == null
-                          ? const Icon(
-                              Icons.account_balance_wallet_rounded,
-                              color: Colors.white,
-                              size: 19,
-                            )
-                          : Text(
-                              network == CoinNetwork.tron ? '₮' : r'$',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                                fontSize: 20,
-                              ),
-                            ),
-                    ),
-                    title: Text(
-                      network?.symbol ?? m.name,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: detail.isEmpty ? null : Text(detail),
-                    trailing: Icon(
-                      selected
-                          ? Icons.check_circle_rounded
-                          : Icons.radio_button_unchecked,
-                      color: selected ? c.primary : c.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
+        Text('付款方式',
+            style: TextStyle(
+                color: c.onSurfaceVariant,
+                fontSize: 14,
+                fontWeight: FontWeight.w600)),
+        const SizedBox(height: 9),
+        LayoutBuilder(builder: (context, box) {
+          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+          final columns = ((box.maxWidth + 10) / (100 * scale + 10))
+              .floor()
+              .clamp(1, _methods.length < 3 ? _methods.length : 3);
+          final width = (box.maxWidth + 10) / columns - 10;
+          return Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final m in _methods)
+              SizedBox(width: width, child: _payTile(theme, m)),
+          ]);
+        }),
       ],
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = cloudTheme(Theme.of(context));
-    final pending = _pending;
-    final canResume = pending != null &&
-        pending.planId == widget.plan.id &&
-        _options.any((opt) => opt.period == checkoutPeriod(pending.period));
-    final amount = _order?.totalAmount;
-    final canPay = _order?.status == 0 && amount != null;
-    return Theme(
-      data: theme,
-      child: PopScope(
-        canPop: !_busy,
-        child: Scaffold(
-          appBar: AppBar(
-            title: Text(_hasOrder ? '核对订单' : '购买套餐'),
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.headset_mic_outlined),
-                tooltip: '联系客服',
-                onPressed: _busy
-                    ? null
-                    : () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => OnlineSupportPage(
-                              subject: '购买咨询',
-                              orderNumber: _tradeNo,
-                            ),
-                          ),
-                        ),
+  Widget _payTile(ThemeData theme, PaymentMethodData m) {
+    final c = theme.colorScheme;
+    final network = CoinNetwork.method(m.id);
+    final selected = m.id == _method?.id;
+    final detail = [
+      switch (network) {
+        CoinNetwork.tron => 'TRC20 网络',
+        CoinNetwork.base => 'Base 网络',
+        null => m.name.contains('支付宝') ? '扫码支付' : '在线支付',
+      },
+      if (m.feePercent > 0) '手续费 ${m.feePercent}%',
+    ].join('\n');
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? c.primaryContainer : c.surfaceContainerLow,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(
+              color: selected ? c.primary : c.outlineVariant,
+              width: selected ? 1.8 : .8),
+        ),
+        child: InkWell(
+          onTap: _busy ? null : () => setState(() => _method = m),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 68),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(network?.symbol ?? m.name,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text(detail,
+                      textAlign: TextAlign.center,
+                      style:
+                          TextStyle(fontSize: 13, color: c.onSurfaceVariant)),
+                ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _summary(ThemeData theme, String price) {
+    final c = theme.colorScheme;
+    final option = _selection;
+    return CloudSurface(
+      padding: const EdgeInsets.fromLTRB(14, 14, 18, 14),
+      child: Row(children: [
+        TripArt(
+            option == null
+                ? null
+                : planArt(option, widget.plan.transferEnable),
+            size: 52),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(widget.plan.name,
+                  style: const TextStyle(
+                      fontSize: 17, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 2),
+              Text(
+                  [
+                    widget.plan.trafficText,
+                    if (option != null) option.label,
+                    formatSpeed(widget.plan.speedLimit),
+                  ].join(' · '),
+                  style: TextStyle(fontSize: 13, color: c.onSurfaceVariant)),
             ],
           ),
-          body: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      CloudHorizon(
-                        title: widget.plan.name,
-                        subtitle:
-                            '${widget.plan.trafficText}  ·  ${formatSpeed(widget.plan.speedLimit)}',
-                        icon: Icons.shopping_bag_outlined,
-                      ),
-                      const SizedBox(height: 20),
-                      if (_busy) const LinearProgressIndicator(),
-                      if (_message != null)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Text(
-                            _message!,
-                            style: TextStyle(color: theme.colorScheme.error),
-                          ),
-                        ),
-                      if (!_hasOrder && pending != null) ...[
-                        Text('已有待支付订单  ${pending.orderPlan?.name ?? ''}'),
-                        SelectableText(pending.tradeNo!),
-                        const SizedBox(height: 14),
-                        if (canResume)
-                          FilledButton(
-                            onPressed: _busy ? null : _resume,
-                            child: const Text('继续此订单'),
-                          )
-                        else
-                          const Text('请在原套餐中完成支付，或确认取消原订单后再购买。'),
-                        TextButton(
-                          onPressed: _busy ? null : _cancelPending,
-                          child: const Text('取消待支付订单'),
-                        ),
-                      ] else if (!_hasOrder) ...[
-                        const Text(
-                          '选择购买选项',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 16,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        for (final option in _options)
-                          Card(
-                            margin: const EdgeInsets.only(bottom: 9),
-                            color: option == _selection
-                                ? theme.colorScheme.primaryContainer
-                                : theme.colorScheme.surfaceContainerLow,
-                            child: RadioListTile<PlanOption>(
-                              value: option,
-                              groupValue: _selection,
-                              onChanged: _busy
-                                  ? null
-                                  : (value) => setState(() {
-                                        _selection = value;
-                                        _couponValid = false;
-                                        _message = null;
-                                      }),
-                              title: Text(option.label),
-                              secondary: Text(
-                                _money(option.price),
-                                style: theme.textTheme.titleMedium,
-                              ),
-                            ),
-                          ),
-                        const SizedBox(height: 18),
-                        TextField(
-                          controller: _coupon,
-                          enabled: !_busy,
-                          onChanged: (_) => setState(() {
-                            _couponValid = false;
-                            _message = null;
-                          }),
-                          decoration: InputDecoration(
-                            labelText: '优惠码（选填）',
-                            border: const OutlineInputBorder(),
-                            suffixIcon: TextButton(
-                              onPressed: _busy || _coupon.text.trim().isEmpty
-                                  ? null
-                                  : _verifyCoupon,
-                              child: Text(_couponValid ? '已验证' : '验证'),
-                            ),
-                          ),
-                        ),
-                        if (_balance != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 14),
-                            child: Text('账户余额  ${_money(_balance!)}'),
-                          ),
-                        const SizedBox(height: 16),
-                        if (_methods.isNotEmpty) ...[
-                          _choices(theme),
-                          const SizedBox(height: 14),
-                        ],
-                        const Text('创建订单后可核对优惠和余额抵扣后的金额。'),
-                        const SizedBox(height: 14),
-                        FilledButton(
-                          onPressed:
-                              _busy || _selection == null ? null : _create,
-                          child: const Text('确认创建订单'),
-                        ),
-                      ] else ...[
-                        Text('周期  ${_selection!.label}'),
-                        SelectableText(
-                          '订单号  $_tradeNo',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        if (canPay) ...[
-                          const SizedBox(height: 16),
-                          Text(
-                            '订单应付  ${_money(orderYuan(amount))}',
-                            style: theme.textTheme.titleLarge,
-                          ),
-                          if (amount > 0) ...[
-                            const SizedBox(height: 12),
-                            _choices(theme),
-                          ],
-                          const SizedBox(height: 14),
-                          FilledButton(
-                            onPressed: _busy || (amount > 0 && _method == null)
-                                ? null
-                                : _pay,
-                            child: Text(amount == 0 ? '确认开通' : '确认并获取支付码'),
-                          ),
-                          TextButton(
-                            onPressed: _busy ? null : _cancelPending,
-                            child: const Text('取消该订单'),
-                          ),
-                        ],
-                        OutlinedButton(
-                          onPressed: _busy ? null : _resume,
-                          child: const Text('刷新订单状态'),
-                        ),
-                      ],
-                    ],
-                  ),
+        ),
+        const SizedBox(width: 10),
+        Text(price,
+            style: const TextStyle(
+                fontSize: 27, height: 1.2, fontWeight: FontWeight.w700)),
+      ]),
+    );
+  }
+
+  List<Widget> _pendingView(OrderData pending, bool canResume) => [
+        CloudSurface(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('你有一笔还没付款的订单  ${pending.orderPlan?.name ?? ''}',
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              SelectableText(pending.tradeNo!),
+              if (!canResume)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text('请在原套餐中完成付款，或取消原订单后再购买。'),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (canResume)
+          FilledButton(
+            onPressed: _busy ? null : _resume,
+            child: const Text('继续付款'),
+          ),
+        TextButton(
+          onPressed: _busy ? null : _cancelPending,
+          child: const Text('取消这笔订单'),
+        ),
+      ];
+
+  List<Widget> _draftView(ThemeData theme) => [
+        _summary(
+            theme, _selection == null ? '—' : formatYuan(_selection!.price)),
+        if (_options.length > 1) ...[
+          const SizedBox(height: 14),
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            for (final option in _options)
+              ChoiceChip(
+                label: Text('${option.label}  ${formatYuan(option.price)}'),
+                selected: option == _selection,
+                onSelected: _busy
+                    ? null
+                    : (_) => setState(() {
+                          _selection = option;
+                          _couponValid = false;
+                          _message = null;
+                        }),
+              ),
+          ]),
+        ],
+        const SizedBox(height: 18),
+        _choices(theme),
+        const SizedBox(height: 8),
+        if (!_couponOpen)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed:
+                  _busy ? null : () => setState(() => _couponOpen = true),
+              child: const Text('有优惠码？'),
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: TextField(
+              controller: _coupon,
+              enabled: !_busy,
+              onChanged: (_) => setState(() {
+                _couponValid = false;
+                _message = null;
+              }),
+              decoration: InputDecoration(
+                labelText: '优惠码（选填）',
+                suffixIcon: TextButton(
+                  onPressed: _busy || _coupon.text.trim().isEmpty
+                      ? null
+                      : _verifyCoupon,
+                  child: Text(_couponValid ? '已验证' : '验证'),
                 ),
               ),
             ),
           ),
+        if ((_balance ?? 0) > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10, left: 4),
+            child: Text('账户余额 ${formatYuan(_balance!)}，下单时自动抵扣。'),
+          ),
+        const SizedBox(height: 6),
+        FilledButton(
+          onPressed: _busy || _selection == null ? null : _checkout,
+          child: Text(_methods.isEmpty ? '创建订单' : '去付款'),
+        ),
+        if (widget.plan.content?.trim() case final String text
+            when text.isNotEmpty)
+          ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            title: const Text('套餐说明', style: TextStyle(fontSize: 14)),
+            children: [PlanDescriptionWidget(content: text)],
+          ),
+      ];
+
+  List<Widget> _orderView(ThemeData theme) {
+    final amount = _order?.totalAmount;
+    final canPay = _order?.status == 0 && amount != null;
+    return [
+      _summary(theme, canPay ? formatYuan(orderYuan(amount)) : '—'),
+      const SizedBox(height: 8),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: SelectableText('订单号  $_tradeNo',
+            style: theme.textTheme.bodySmall),
+      ),
+      if (canPay) ...[
+        if (amount > 0) ...[const SizedBox(height: 14), _choices(theme)],
+        const SizedBox(height: 18),
+        FilledButton(
+          onPressed: _busy || (amount > 0 && _method == null) ? null : _pay,
+          child: Text(
+              amount == 0 ? '确认开通' : '付款 ${formatYuan(orderYuan(amount))}'),
+        ),
+      ],
+      const SizedBox(height: 6),
+      Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+        TextButton(
+          onPressed: _busy ? null : _resume,
+          child: const Text('刷新订单状态'),
+        ),
+        if (canPay)
+          TextButton(
+            onPressed: _busy ? null : _cancelPending,
+            child: const Text('取消订单'),
+          ),
+      ]),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final pending = _pending;
+    final canResume = pending != null &&
+        pending.planId == widget.plan.id &&
+        _options.any((opt) => opt.period == checkoutPeriod(pending.period));
+    return PopScope(
+      canPop: !_busy,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CloudSheetHeader(
+              title: _hasOrder ? '核对订单' : '确认订单',
+              canClose: !_busy,
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.headset_mic_outlined, size: 22),
+                  tooltip: '联系客服',
+                  onPressed: _busy
+                      ? null
+                      : () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => OnlineSupportPage(
+                                subject: '购买咨询',
+                                orderNumber: _tradeNo,
+                              ),
+                            ),
+                          ),
+                ),
+              ],
+            ),
+            SizedBox(
+                height: 3,
+                child: _busy ? const LinearProgressIndicator() : null),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_message != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(_message!,
+                          style: TextStyle(color: theme.colorScheme.error)),
+                    ),
+                  if (_hasOrder)
+                    ..._orderView(theme)
+                  else if (pending != null)
+                    ..._pendingView(pending, canResume)
+                  else
+                    ..._draftView(theme),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

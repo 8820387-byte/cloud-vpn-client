@@ -61,9 +61,9 @@ class XBoardOutboundMode extends StatelessWidget {
               padding: const EdgeInsets.only(top: 7),
               child: Text(
                   mode == Mode.rule
-                      ? '智能分流，按规则选择线路'
+                      ? '智能分流，国内网站直连'
                       : mode == Mode.global
-                          ? '全局模式，使用所选线路'
+                          ? '全部流量都走所选线路'
                           : '当前为直连模式',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant))),
@@ -71,7 +71,7 @@ class XBoardOutboundMode extends StatelessWidget {
             SwitchListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
-                title: const Text('接管系统流量（TUN）'),
+                title: const Text('接管全部应用流量'),
                 value: tunEnabled,
                 onChanged: (value) => _handleTunToggle(context, ref, value)),
         ]);

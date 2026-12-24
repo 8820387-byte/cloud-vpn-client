@@ -59,6 +59,7 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
       _wifiPassCtrl.text = activeHotspot.password;
     }
 
+    unawaited(WindowsHotspot.instance.loadPending());
     unawaited(_refreshNetworks());
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && LanShare.instance.session.value?.expiresAt != null) {
@@ -139,7 +140,7 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
       // 刷新网卡列表，方便用户在未开 TUN 时也可一键开启热点代理兜底
       unawaited(_refreshNetworks());
       if (s.transparentVpn) {
-        _toast('Wi-Fi 热点「${s.ssid}」已开启！其他设备连上即可直接翻墙，无需填代理。');
+        _toast('Wi-Fi 热点「${s.ssid}」已开启，其他设备连上就能用。');
       } else {
         _toast('Wi-Fi 热点「${s.ssid}」已开启。${s.routingNote ?? ''}');
       }
@@ -156,9 +157,22 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
     if (_busyHotspot) return;
     setState(() => _busyHotspot = true);
     try {
-      await WindowsHotspot.instance.stop();
-      _toast('已关闭 Wi-Fi 热点并还原系统共享设置。');
+      final restored = await WindowsHotspot.instance.stop();
+      _toast(restored
+          ? '已关闭热点，并还原系统共享设置。'
+          : '热点已关闭，系统共享设置还没有还原，请点「还原」。');
       unawaited(_refreshNetworks());
+    } finally {
+      if (mounted) setState(() => _busyHotspot = false);
+    }
+  }
+
+  Future<void> _restoreSharing() async {
+    if (_busyHotspot) return;
+    setState(() => _busyHotspot = true);
+    try {
+      final ok = await WindowsHotspot.instance.restoreSharing();
+      _toast(ok ? '系统共享设置已还原。' : '还没有还原，请在弹窗中点「是」后重试。');
     } finally {
       if (mounted) setState(() => _busyHotspot = false);
     }
@@ -167,7 +181,7 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
   Future<void> _startProxy() async {
     if (_busyProxy) return;
     if (PersonalS5.active.value) {
-      _toast('自带 S5 加速仅限本机使用，请先断开后再开启局域网代理共享。');
+      _toast('自带 S5 加速仅限本机使用，请先断开后再开启手动共享。');
       return;
     }
     final config = ref.read(patchClashConfigProvider);
@@ -211,7 +225,7 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
         duration:
             _durationMinutes > 0 ? Duration(minutes: _durationMinutes) : null,
       );
-      _toast('局域网代理共享已开启，可在同 Wi-Fi / 热点设备上填入代理地址。');
+      _toast('手动共享已开启，可在同 Wi-Fi / 热点设备上填入代理地址。');
     } catch (_) {
       _toast('开启失败，请确认本机已连接 Wi-Fi 或热点，并允许防火墙放行。');
     } finally {
@@ -221,7 +235,7 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
 
   void _stopProxy() {
     LanShare.instance.stop();
-    _toast('已关闭局域网代理共享。');
+    _toast('已关闭手动共享。');
   }
 
   String _remainText(DateTime? expiresAt) {
@@ -270,7 +284,7 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          running ? 'Wi-Fi 热点已开启' : '一键创建可连接 Wi-Fi 热点',
+                          running ? 'Wi-Fi 热点已开启' : '开启 Wi-Fi 热点',
                           style: Theme.of(context)
                               .textTheme
                               .titleMedium
@@ -280,13 +294,13 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                         Text(
                           running
                               ? (active.transparentVpn
-                                  ? '免代理 VPN 转发已生效 · 已连设备 ${active.clientCount}/${active.maxClients}'
-                                  : '热点已发出 · 已连设备 ${active.clientCount}/${active.maxClients}')
+                                  ? '热点设备已走 VPN · 已连设备 ${active.clientCount}/${active.maxClients}'
+                                  : '热点设备还没有走 VPN · 已连设备 ${active.clientCount}/${active.maxClients}')
                               : !isConnected
-                                  ? '请先在首页连接跃连 VPN，再生成可连接 Wi-Fi'
+                                  ? '请先在首页连接跃连 VPN'
                                   : tunEnabled
-                                      ? '已开启 TUN：手机、电视、游戏机连上此 Wi-Fi 即可直接翻墙，免填代理'
-                                      : '提示：先在「高级网络设置」开启 TUN 模式即可免填代理直接翻墙',
+                                      ? '手机、电视、游戏机连上这个 Wi-Fi 就能用，不用另外设置'
+                                      : '请先在首页打开「接管全部应用流量」，热点设备才会走 VPN',
                           style: Theme.of(context)
                               .textTheme
                               .bodySmall
@@ -298,6 +312,23 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                 ],
               ),
               const SizedBox(height: 14),
+              if (!running)
+                ValueListenableBuilder<bool>(
+                  valueListenable: WindowsHotspot.instance.restorePending,
+                  builder: (context, pending, _) => !pending
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Row(children: [
+                            const Expanded(
+                                child: Text('上次热点的系统共享设置还没有还原。')),
+                            TextButton(
+                                onPressed:
+                                    _busyHotspot ? null : _restoreSharing,
+                                child: const Text('还原')),
+                          ]),
+                        ),
+                ),
               if (!running) ...[
                 TextField(
                   controller: _ssidCtrl,
@@ -357,9 +388,7 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                         : const Icon(Icons.wifi_tethering_rounded),
                     label: Text(_busyHotspot
                         ? '正在创建 Wi-Fi 热点…'
-                        : tunEnabled
-                            ? '一键生成免代理 VPN Wi-Fi'
-                            : '一键生成 Wi-Fi 热点'),
+                        : '开启热点'),
                     onPressed:
                         (_busyHotspot || !isConnected) ? null : _startHotspot,
                   ),
@@ -500,9 +529,9 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                                   children: [
                                     Text(
                                       running
-                                          ? '局域网代理共享中'
+                                          ? '手动共享中'
                                           : Platform.isWindows
-                                              ? '局域网代理共享（同 Wi-Fi 设备 / 备用）'
+                                              ? '手动共享（同一 Wi-Fi 下的设备）'
                                               : '共享给同 Wi-Fi / 热点设备',
                                       style: Theme.of(context)
                                           .textTheme
@@ -543,7 +572,7 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                             child: running
                                 ? OutlinedButton.icon(
                                     icon: const Icon(Icons.stop_circle_outlined),
-                                    label: const Text('停止代理共享'),
+                                    label: const Text('停止手动共享'),
                                     onPressed: _stopProxy,
                                   )
                                 : FilledButton.tonalIcon(
@@ -558,7 +587,7 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                                         : const Icon(Icons.router_rounded),
                                     label: Text(_busyProxy
                                         ? '开启中…'
-                                        : '开启局域网代理共享'),
+                                        : '开启手动共享'),
                                     onPressed: (_busyProxy || !isConnected)
                                         ? null
                                         : _startProxy,
@@ -650,7 +679,7 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '代理共享设置',
+                            '手动共享设置',
                             style: Theme.of(context)
                                 .textTheme
                                 .titleSmall
@@ -761,7 +790,7 @@ class _WifiSharePageState extends ConsumerState<WifiSharePage> {
                           Padding(
                             padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
                             child: Text(
-                              '代理共享怎么填写？',
+                              '其他设备怎么填写？',
                               style: Theme.of(context)
                                   .textTheme
                                   .titleSmall

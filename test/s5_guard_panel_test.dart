@@ -145,7 +145,7 @@ void main() {
                           refresh: () => refreshed = true))))));
       await tester.pumpAndSettle();
       expect(find.text('服务端已验证 2 个入口'), findsOneWidget);
-      final button = find.text('选用独享加速组');
+      final button = find.text('选用独享住宅 IP');
       if (mode == Mode.global && !other) {
         expect(button, findsOneWidget);
         await tester.tap(button);

@@ -104,12 +104,12 @@ class _S5PageState extends State<S5Page> {
                         return VisibleOrders(orders: snapshot.data ?? const [], builder: (context,list) {
                         if (list.isEmpty) {
                           return _box([
-                            _title('暂无独享代理'),
+                            _title('还没有独享住宅 IP'),
                             const Text('开通后可在这里查看住宅出口和专属 SOCKS5 连接信息。'),
                             FilledButton.icon(
                                 onPressed: () => setState(() => shop = true),
                                 icon: const Icon(Icons.add),
-                                label: const Text('选购 S5 独享代理')),
+                                label: const Text('选购独享住宅 IP')),
                           ]);
                         }
                         return Column(
@@ -138,7 +138,7 @@ class _S5PageState extends State<S5Page> {
     return Theme(
         data: theme,
         child: Scaffold(
-            appBar: AppBar(title: const Text('S5 独享代理')),
+            appBar: AppBar(title: const Text('独享住宅 IP')),
             body: SafeArea(child: content)));
   }
 
@@ -197,7 +197,7 @@ class _S5PageState extends State<S5Page> {
                 ? null
                 : () => OnlineSupportPage.createTicket(
                       context,
-                      subject: 'S5 独享代理地区定制',
+                      subject: '独享住宅 IP 地区定制',
                       messageHint: '请填写希望开通的地区、带宽和使用时长。',
                     )),
         const Text('带宽', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -388,7 +388,7 @@ class _PaymentDialogState extends State<_PaymentDialog>
   Widget build(BuildContext context) {
     final order = widget.order;
     return AlertDialog(
-      title: const Text('独享代理收银台'),
+      title: const Text('独享住宅 IP 收银台'),
       content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
         Text(order['plan_name']?.toString() ?? '独享住宅 IP'),

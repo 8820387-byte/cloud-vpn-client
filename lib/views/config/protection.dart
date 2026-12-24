@@ -124,7 +124,7 @@ class _ProtectionPageState extends ConsumerState<ProtectionPage>
                             Icon(Icons.shield_outlined,
                                 color: colors.primary, size: 32),
                             const SizedBox(height: 12),
-                            Text(Platform.isAndroid ? '断网锁' : 'TUN 严格路由',
+                            Text(Platform.isAndroid ? '断网锁' : '严格防泄露',
                                 style: Theme.of(context).textTheme.titleLarge),
                             const SizedBox(height: 10),
                             if (Platform.isAndroid) ...[
@@ -162,20 +162,20 @@ class _ProtectionPageState extends ConsumerState<ProtectionPage>
                                   }),
                             ] else ...[
                               const Text(
-                                  '启用后，TUN 工作时会要求内核使用严格路由。关闭 VPN 或退出应用后，系统仍可能直连。不同系统的支持程度不同。'),
+                                  '开启后，连接期间会更严格地阻止流量绕过 VPN。关闭 VPN 或退出应用后，系统仍可能直连。不同系统的效果不同。'),
                               const TUNItem(),
                               SwitchListTile.adaptive(
                                   contentPadding: EdgeInsets.zero,
-                                  title: const Text('使用严格路由'),
+                                  title: const Text('开启严格防泄露'),
                                   subtitle: Text(!tun
-                                      ? '先开启 TUN 模式'
+                                      ? '请先打开「接管全部应用流量」'
                                       : started && !real
-                                          ? 'TUN 未获得权限，请检查系统授权'
+                                          ? '没有获得系统权限，请检查授权'
                                           : _strict == null
                                               ? '当前沿用订阅设置'
                                               : !started
                                                   ? '下次连接时应用'
-                                                  : '仅在 TUN 工作期间生效'),
+                                                  : '仅在 VPN 连接期间生效'),
                                   value: _strict == true,
                                   onChanged: tun && _loaded && !_saving
                                       ? _setStrict

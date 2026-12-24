@@ -32,6 +32,19 @@ List<PlanOption> planOptions(String name, Map<String, double?> prices) {
   return result;
 }
 
+/// 20 -> ¥20, 18.33 -> ¥18.33.
+String formatYuan(double value) {
+  final text = value.toStringAsFixed(2);
+  return '¥${text.endsWith('.00') ? text.substring(0, text.length - 3) : text}';
+}
+
+/// Whether the order the server created costs exactly what the sheet showed.
+/// Anything else (coupon, balance) must be shown to the customer first.
+bool sameAmount(double? orderCents, double shownYuan) =>
+    orderCents != null &&
+    orderCents.isFinite &&
+    orderCents.round() == (shownYuan * 100).round();
+
 String formatSpeed(int? speed) =>
     speed == null || speed <= 0 ? '不限速' : '$speed Mbps';
 

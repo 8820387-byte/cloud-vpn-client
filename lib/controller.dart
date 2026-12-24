@@ -639,7 +639,7 @@ class AppController {
         return true;
       } catch (_) {
         await updateGroups();
-        globalState.showNotifier('未能锁定独享 IP，请刷新订阅后重试');
+        globalState.showNotifier('未能锁定独享住宅 IP，请刷新订阅后重试');
         return false;
       }
     });

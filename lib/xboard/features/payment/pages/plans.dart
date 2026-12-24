@@ -10,7 +10,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/checkout_options.dart';
 import '../models/plan_options.dart';
-import '../widgets/plan_description_widget.dart';
 import 'plan_purchase_page.dart';
 
 class PlansView extends ConsumerStatefulWidget {
@@ -57,10 +56,10 @@ class _PlansViewState extends ConsumerState<PlansView> with PageMixin {
 
   Widget _card(PlanData plan, PlanOption first, bool recommended) {
     final perUnit = _unit(plan, first);
-    final description = plan.content?.trim();
     return CloudPlanTile(
         name: plan.name,
-        price: '¥${first.price.toStringAsFixed(2)}',
+        art: planArt(first, plan.transferEnable),
+        price: formatYuan(first.price),
         period: first.label,
         traffic: plan.trafficText,
         speed: formatSpeed(plan.speedLimit),
@@ -68,12 +67,7 @@ class _PlansViewState extends ConsumerState<PlansView> with PageMixin {
             ? null
             : '折合 ¥${perUnit.toStringAsFixed(perUnit < .1 ? 3 : 2)} / ${first.category == PlanCategory.traffic ? "GB" : "月"}',
         recommended: recommended,
-        description: description == null || description.isEmpty
-            ? null
-            : PlanDescriptionWidget(content: description),
-        onOpen: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) =>
-                PlanPurchasePage(plan: plan, category: first.category))));
+        onOpen: () => PlanPurchasePage.show(context, plan, first.category));
   }
 
   @override
@@ -104,7 +98,7 @@ class _PlansViewState extends ConsumerState<PlansView> with PageMixin {
                 child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 740),
                     child: CloudSegments(
-                        labels: const ['周期套餐', '流量包', '独享 IP'],
+                        labels: const ['周期套餐', '流量包', '独享住宅 IP'],
                         active: [
                           PlanCategory.period,
                           PlanCategory.traffic,
@@ -166,27 +160,10 @@ class _PlansViewState extends ConsumerState<PlansView> with PageMixin {
                                     ]),
                                   )
                                 else
-                                  LayoutBuilder(
-                                      builder: (context, constraints) {
-                                    final columns =
-                                        ((constraints.maxWidth + 16) / 340)
-                                            .floor()
-                                            .clamp(1, 4);
-                                    final width =
-                                        (constraints.maxWidth + 16) / columns -
-                                            16;
-                                    return Wrap(
-                                      spacing: 16,
-                                      runSpacing: 16,
-                                      children: [
-                                        for (final (plan, option) in choices)
-                                          SizedBox(
-                                              width: width,
-                                              child: _card(
-                                                  plan, option, plan == best)),
-                                      ],
-                                    );
-                                  }),
+                                  CloudPlanGrid(children: [
+                                    for (final (plan, option) in choices)
+                                      _card(plan, option, plan == best),
+                                  ]),
                               ]))),
                   const S5Page(embedded: true, showPlans: true),
                 ])),

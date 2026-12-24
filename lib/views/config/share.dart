@@ -15,10 +15,10 @@ class ShareTile extends StatelessWidget {
           builder: (context, proxy, _) {
             final running = hotspot != null || proxy != null;
             final subtitle = hotspot != null
-                ? 'Wi-Fi 热点：${hotspot.ssid}${hotspot.transparentVpn ? '（免代理）' : ''}'
+                ? 'Wi-Fi 热点：${hotspot.ssid}'
                 : proxy != null
-                    ? '代理共享：${proxy.address}${proxy.hasAuth ? ' · 已设密码' : ' · 免密'}'
-                    : '一键创建可连接 Wi-Fi 热点或共享局域网代理';
+                    ? '手动共享：${proxy.address}${proxy.hasAuth ? ' · 已设密码' : ' · 免密'}'
+                    : '开热点给手机、电视、游戏机使用';
             return ListTile(
               leading: Icon(
                 running

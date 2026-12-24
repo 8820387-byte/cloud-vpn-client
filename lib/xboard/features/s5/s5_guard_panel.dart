@@ -107,9 +107,9 @@ class _S5GuardPanelState extends ConsumerState<S5GuardPanel> {
       }
       final ok = await globalState.appController.selectS5Group(
           profileId: profile.id, proxyName: name, stillValid: stillValid);
-      _notify(ok ? '全局模式已选用独享加速组，仅影响新连接。已有应用请重连。' : '未能确认选组结果，请检查当前代理。');
+      _notify(ok ? '已选用独享住宅 IP，仅影响新连接。已有应用请重连。' : '未能确认选组结果，请检查当前代理。');
     } catch (_) {
-      _notify('暂时无法确认独享加速状态，请刷新订单。');
+      _notify('暂时无法确认独享住宅 IP 状态，请刷新订单。');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -135,7 +135,7 @@ class _S5GuardPanelState extends ConsumerState<S5GuardPanel> {
       'verified' when guard.entries.length == 1 => '目前仅有一个入口通过校验，暂不支持自动切换。',
       'verified' when !order.canAccelerate => '订单信息不完整，请刷新订单。',
       'verified' when !validS5Subscription(user, profile) => '请先更新并启用当前账号的订阅。',
-      'verified' when !global => '请先切换到全局模式，再选用独享加速组。',
+      'verified' when !global => '请先切换到安全模式，再选用独享住宅 IP。',
       'verified' when group == null => '订阅与已验证入口不一致，请更新订阅。',
       'verified' => null,
       _ => '暂时无法确认出口，请刷新订单。',
@@ -170,11 +170,11 @@ class _S5GuardPanelState extends ConsumerState<S5GuardPanel> {
                 style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 10),
             if (selected)
-              const Text('全局模式已选用此组')
+              const Text('安全模式已选用此线路')
             else
               FilledButton.tonal(
                   onPressed: busy ? null : () => _select(profile!, group!.name),
-                  child: Text(busy ? '正在核对订单…' : '选用独享加速组')),
+                  child: Text(busy ? '正在核对订单…' : '选用独享住宅 IP')),
           ],
         ]));
   }

@@ -16,7 +16,7 @@ String _pageTitle(PageLabel label) => switch (label) {
       PageLabel.xboard => '连接',
       PageLabel.plans => '商店',
       PageLabel.invite => '我的',
-      PageLabel.s5 => 'S5 独享',
+      PageLabel.s5 => '独享住宅 IP',
       PageLabel.onlineSupport => '在线客服',
       _ => Intl.message(label.name),
     };

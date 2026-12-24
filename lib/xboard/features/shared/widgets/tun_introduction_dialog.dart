@@ -27,7 +27,7 @@ class TunIntroductionDialog extends StatelessWidget {
         ),
       ),
       title: const Text(
-        'TUN 模式',
+        '接管全部应用流量',
         style: TextStyle(
           fontWeight: FontWeight.bold,
           fontSize: 20,
@@ -40,7 +40,7 @@ class TunIntroductionDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'TUN 模式是一种高级网络代理技术，通过虚拟网络接口实现更完整的流量代理。',
+              '开启后，电脑上所有软件的流量都会经过跃连 VPN，不需要逐个设置。',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8),
               ),
@@ -95,14 +95,14 @@ class TunIntroductionDialog extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '• 日常使用：规则 + TUN（智能分流，性能最佳）',
+                    '• 日常使用：极速模式（国内网站直连，速度最快）',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8),
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '• 备用方案：全局 + TUN（如规则模式异常时使用）',
+                    '• 备用：安全模式（全部流量都走所选线路）',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8),
                     ),
@@ -129,7 +129,7 @@ class TunIntroductionDialog extends StatelessWidget {
             backgroundColor: Colors.green.shade600,
             foregroundColor: Colors.white,
           ),
-          child: const Text('开启 TUN'),
+          child: const Text('开启'),
         ),
       ],
     );

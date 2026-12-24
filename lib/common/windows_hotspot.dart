@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:fl_clash/common/path.dart';
 import 'package:fl_clash/common/windows.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 
 class WindowsHotspotSession {
   final String ssid;
@@ -54,20 +54,63 @@ class WindowsHotspotException implements Exception {
   String toString() => message;
 }
 
-/// Windows 10/11 原生移动热点 + Wintun 透明 ICS 共享控制器。
+/// Windows 10/11 原生移动热点 + 跃连 VPN 网卡共享控制器。
 /// - 使用 WinRT `NetworkOperatorTetheringManager` 直接创建真实可连接 Wi-Fi；
-/// - 开启 TUN 模式时，通过管理员权限调用 `HNetCfg.HNetShare` 将 Wintun 虚拟网卡
-///   透明共享给移动热点虚拟网卡，连入热点的设备无需填任何代理即可走 VPN；
-/// - 停止热点或断开 VPN 时自动清除 ICS 共享并关闭热点，不破坏本机原有网络。
+/// - 开启 TUN 时，经管理员授权用 `HNetCfg.HNetShare` 把 VPN 网卡共享给热点网卡，
+///   连入热点的设备无需填写代理；
+/// - 停止时撤销本 App 建立的共享，恢复用户原来的共享和热点名称。自动断开时
+///   没有管理员权限，会记下待还原项（[restorePending]），由用户点一下还原。
 class WindowsHotspot {
   static final instance = WindowsHotspot();
 
   final session = ValueNotifier<WindowsHotspotSession?>(null);
 
+  /// 共享设置还没有还原，需要用户确认一次管理员权限。
+  final restorePending = ValueNotifier<bool>(false);
+
+  static const _icsKey = 'windows_hotspot_ics_restore';
+
   Timer? _pollTimer;
   int _generation = 0;
-  bool _icsBoundByUs = false;
   bool _polling = false;
+  bool _starting = false;
+  bool _tetherByUs = false;
+  ({String ssid, String password})? _userAp;
+
+  /// null 表示没有待还原项；空字符串表示只需撤销本 App 的共享。
+  Future<String?> _savedIcs() async =>
+      (await SharedPreferences.getInstance()).getString(_icsKey);
+
+  Future<void> _saveIcs(String? value) async {
+    final store = await SharedPreferences.getInstance();
+    if (value == null) {
+      await store.remove(_icsKey);
+    } else {
+      await store.setString(_icsKey, value);
+    }
+  }
+
+  /// 打开共享页时调用：上次没来得及还原的，提示用户处理。
+  Future<void> loadPending() async {
+    if (!Platform.isWindows || session.value != null || _starting) return;
+    restorePending.value = await _savedIcs() != null;
+  }
+
+  Future<bool> restoreSharing() => _restoreIcs(allowElevation: true);
+
+  Future<bool> _restoreIcs({required bool allowElevation}) async {
+    final saved = await _savedIcs();
+    if (saved == null) {
+      restorePending.value = false;
+      return true;
+    }
+    final result = await _runIcs(buildIcsDisableScript(saved),
+        allowElevation: allowElevation);
+    final ok = result == 'OK';
+    if (ok) await _saveIcs(null);
+    restorePending.value = !ok;
+    return ok;
+  }
 
   /// 生成 8 位易读随机 Wi-Fi 密码（符合 WPA2 8–63 字符要求）
   static String generatePassword({int length = 8}) {
@@ -111,12 +154,23 @@ class WindowsHotspot {
     return base64.encode(bytes);
   }
 
-  static String _psSingleQuote(String value) => value.replaceAll("'", "''");
+  /// 任意文字安全放进脚本。PowerShell 会把 ‘ ’ 等弯引号也当成引号，
+  /// 所以不拼接原文，只传 Base64。
+  static String psText(String value) =>
+      '([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('
+      "'${base64.encode(utf8.encode(value))}')))";
+
+  static String get _powershell => p.join(
+      Platform.environment['SystemRoot'] ?? r'C:\Windows',
+      'System32',
+      'WindowsPowerShell',
+      'v1.0',
+      'powershell.exe');
 
   Future<ProcessResult> _runPs(String script,
       {Duration timeout = const Duration(seconds: 25)}) async {
     return Process.run(
-      'powershell.exe',
+      _powershell,
       [
         '-NoProfile',
         '-NonInteractive',
@@ -169,46 +223,108 @@ function Get-TetheringManager {
 }
 ''';
 
+  static Map<String, String> _pairs(Object? output) {
+    final map = <String, String>{};
+    for (final line in output.toString().split(RegExp(r'\r?\n'))) {
+      final idx = line.indexOf('=');
+      if (idx > 0) {
+        map[line.substring(0, idx).trim()] = line.substring(idx + 1).trim();
+      }
+    }
+    return map;
+  }
+
+  static String? _decode(String? value) {
+    if (value == null || value.isEmpty) return null;
+    try {
+      return utf8.decode(base64.decode(value));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 只读取状态，绝不能改动热点：它会在热点运行期间反复执行。
+  @visibleForTesting
+  static const probeScript = '$_winrtPreamble'
+      r'''
+$m = Get-TetheringManager
+Write-Output ("STATE=" + $m.TetheringOperationalState)
+Write-Output ("CLIENTS=" + $m.ClientCount)
+Write-Output ("MAX=" + $m.MaxClientCount)
+''';
+
   /// 查询当前热点状态与已连设备数
-  Future<({bool on, int clients, int maxClients, String? ssid})?>
-      probeStatus() async {
+  Future<({bool on, int clients, int maxClients})?> probeStatus() async {
     if (!Platform.isWindows) return null;
     try {
-      final r = await _runPs('''
-$_winrtPreamble
-\$m = Get-TetheringManager
-if (\$m.TetheringOperationalState.ToString() -eq 'On') {
-  [void](Await-Op (\$m.StopTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]))
-  Start-Sleep -Milliseconds 600
-}
-\$cfg = \$m.GetCurrentAccessPointConfiguration()
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-Write-Output ("STATE=" + \$m.TetheringOperationalState)
-Write-Output ("CLIENTS=" + \$m.ClientCount)
-Write-Output ("MAX=" + \$m.MaxClientCount)
-Write-Output ("SSID=" + \$cfg.Ssid)
-''', timeout: const Duration(seconds: 10));
+      final r =
+          await _runPs(probeScript, timeout: const Duration(seconds: 10));
       if (r.exitCode != 0) return null;
-      final lines = r.stdout.toString().split(RegExp(r'\r?\n'));
-      final map = <String, String>{};
-      for (final line in lines) {
-        final idx = line.indexOf('=');
-        if (idx > 0) {
-          map[line.substring(0, idx).trim()] = line.substring(idx + 1).trim();
-        }
-      }
+      final map = _pairs(r.stdout);
       return (
         on: map['STATE'] == 'On',
         clients: int.tryParse(map['CLIENTS'] ?? '') ?? 0,
         maxClients: int.tryParse(map['MAX'] ?? '') ?? 8,
-        ssid: map['SSID'],
       );
     } catch (_) {
       return null;
     }
   }
 
-  /// 一键创建可连接的 Windows Wi-Fi 热点，并在 TUN 模式开启时自动配置免代理 VPN 路由
+  @visibleForTesting
+  static String buildStartScript(String ssid, String password) =>
+      '$_winrtPreamble\n'
+      '\$newSsid = ${psText(ssid)}\n'
+      '\$newPass = ${psText(password)}\n'
+      r'''
+function To-B64($v) { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$v)) }
+$m = Get-TetheringManager
+if ($m.TetheringOperationalState.ToString() -eq 'On') {
+  [void](Await-Op ($m.StopTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]))
+  Start-Sleep -Milliseconds 600
+}
+$cfg = $m.GetCurrentAccessPointConfiguration()
+Write-Output ("OLD_SSID=" + (To-B64 $cfg.Ssid))
+Write-Output ("OLD_PASS=" + (To-B64 $cfg.Passphrase))
+$cfg.Ssid = $newSsid
+$cfg.Passphrase = $newPass
+Await-Act ($m.ConfigureAccessPointAsync($cfg))
+$res = Await-Op ($m.StartTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult])
+if ($res.Status.ToString() -ne 'Success' -and $m.TetheringOperationalState.ToString() -ne 'On') {
+  throw ('START_FAILED:' + $res.Status.ToString() + ':' + $res.AdditionalErrorMessage)
+}
+Start-Sleep -Milliseconds 1200
+$apIp = ''
+for ($i = 0; $i -lt 8; $i++) {
+  $ad = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceDescription -like '*Wi-Fi Direct Virtual*' -and $_.Status -eq 'Up' } | Select-Object -First 1
+  if ($ad) {
+    $ipObj = Get-NetIPAddress -InterfaceIndex $ad.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($ipObj -and $ipObj.IPAddress) { $apIp = $ipObj.IPAddress; break }
+  }
+  Start-Sleep -Milliseconds 500
+}
+Write-Output ("STATE=" + $m.TetheringOperationalState)
+Write-Output ("CLIENTS=" + $m.ClientCount)
+Write-Output ("MAX=" + $m.MaxClientCount)
+Write-Output ("AP_IP=" + $apIp)
+''';
+
+  /// 关闭热点；给出名称和密码时，顺便恢复用户原来的热点配置。
+  @visibleForTesting
+  static String buildStopScript(String? ssid, String? password) =>
+      '$_winrtPreamble'
+      r'''
+$m = Get-TetheringManager
+if ($m.TetheringOperationalState.ToString() -ne 'Off') {
+  [void](Await-Op ($m.StopTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]))
+}
+'''
+      '${ssid == null || password == null ? '' : '\$cfg = \$m.GetCurrentAccessPointConfiguration()\n'
+          '\$cfg.Ssid = ${psText(ssid)}\n'
+          '\$cfg.Passphrase = ${psText(password)}\n'
+          'Await-Act (\$m.ConfigureAccessPointAsync(\$cfg))\n'}';
+
+  /// 一键创建可连接的 Windows Wi-Fi 热点，并在 TUN 开启时让热点设备直接走 VPN
   Future<WindowsHotspotSession> start({
     required String ssid,
     required String password,
@@ -219,127 +335,129 @@ Write-Output ("SSID=" + \$cfg.Ssid)
       throw const WindowsHotspotException('当前仅支持在 Windows 电脑端一键创建 Wi-Fi 热点。');
     }
     final err = validateCredentials(ssid, password);
-    if (err != null) {
-      throw WindowsHotspotException(err);
-    }
+    if (err != null) throw WindowsHotspotException(err);
     if (!connected()) {
       throw const WindowsHotspotException('请先连接跃连 VPN，再开启 Wi-Fi 热点。');
     }
-    final cleanSsid = ssid.trim();
+    if (_starting) {
+      throw const WindowsHotspotException('热点正在开启，请稍候。');
+    }
+    _starting = true;
+    try {
+      return await _start(
+          ssid.trim(), password, enableTransparentTun, connected);
+    } finally {
+      _starting = false;
+    }
+  }
+
+  Future<WindowsHotspotSession> _start(
+    String cleanSsid,
+    String password,
+    bool enableTransparentTun,
+    bool Function() connected,
+  ) async {
     final gen = ++_generation;
 
-    final startScript = '''
-$_winrtPreamble
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-\$m = Get-TetheringManager
-if (\$m.TetheringOperationalState.ToString() -eq 'On') {
-  [void](Await-Op (\$m.StopTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]))
-  Start-Sleep -Milliseconds 600
-}
-\$cfg = \$m.GetCurrentAccessPointConfiguration()
-\$cfg.Ssid = '${_psSingleQuote(cleanSsid)}'
-\$cfg.Passphrase = '${_psSingleQuote(password)}'
-Await-Act (\$m.ConfigureAccessPointAsync(\$cfg))
-\$res = Await-Op (\$m.StartTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult])
-if (\$res.Status.ToString() -ne 'Success' -and \$m.TetheringOperationalState.ToString() -ne 'On') {
-  throw ('START_FAILED:' + \$res.Status.ToString() + ':' + \$res.AdditionalErrorMessage)
-}
-Start-Sleep -Milliseconds 1200
-\$apIp = ''
-for (\$i = 0; \$i -lt 8; \$i++) {
-  \$ad = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { \$_.InterfaceDescription -like '*Wi-Fi Direct Virtual*' -and \$_.Status -eq 'Up' } | Select-Object -First 1
-  if (\$ad) {
-    \$ipObj = Get-NetIPAddress -InterfaceIndex \$ad.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (\$ipObj -and \$ipObj.IPAddress) { \$apIp = \$ipObj.IPAddress; break }
-  }
-  Start-Sleep -Milliseconds 500
-}
-Write-Output ("STATE=" + \$m.TetheringOperationalState)
-Write-Output ("CLIENTS=" + \$m.ClientCount)
-Write-Output ("MAX=" + \$m.MaxClientCount)
-Write-Output ("AP_IP=" + \$apIp)
-''';
-
-    final res = await _runPs(startScript, timeout: const Duration(seconds: 30));
-    if (gen != _generation || !connected()) {
-      unawaited(stop());
-      throw const WindowsHotspotException('VPN 连接状态已变化，请重试。');
+    // 启动过程中热点随时可能已经打开。中途断开 VPN 或点了关闭，都由这里收尾。
+    Future<Never> abort(String message) async {
+      _tetherByUs = true;
+      await stop();
+      throw WindowsHotspotException(message);
     }
+
+    Future<void> ensureCurrent() async {
+      if (gen != _generation || !connected()) {
+        await abort('VPN 连接状态已变化，请重试。');
+      }
+    }
+
+    _tetherByUs = true;
+    final ProcessResult res;
+    try {
+      res = await _runPs(buildStartScript(cleanSsid, password),
+          timeout: const Duration(seconds: 30));
+    } catch (_) {
+      await abort('创建热点超时，请重试。');
+    }
+    final map = _pairs(res.stdout);
+    final oldSsid = _decode(map['OLD_SSID']);
+    final oldPass = _decode(map['OLD_PASS']);
+    if (oldSsid != null && oldPass != null && oldSsid != cleanSsid) {
+      _userAp ??= (ssid: oldSsid, password: oldPass);
+    }
+    await ensureCurrent();
     if (res.exitCode != 0) {
       final raw = '${res.stderr}\n${res.stdout}';
-      if (raw.contains('NO_INTERNET_PROFILE')) {
-        throw const WindowsHotspotException('未检测到可用的本机上网网卡，请确认电脑已联网。');
-      }
-      if (raw.contains('WiFiDeviceOff') || raw.contains('Bluetooth')) {
-        throw const WindowsHotspotException('请先打开电脑的 Wi-Fi 无线开关后再开启热点。');
-      }
-      throw const WindowsHotspotException(
-          '创建 Windows 移动热点失败，请确认电脑配有无线网卡且未禁用「移动热点」服务。');
+      await abort(raw.contains('NO_INTERNET_PROFILE')
+          ? '未检测到可用的本机上网网卡，请确认电脑已联网。'
+          : raw.contains('WiFiDeviceOff') || raw.contains('Bluetooth')
+              ? '请先打开电脑的 Wi-Fi 无线开关后再开启热点。'
+              : '创建 Windows 移动热点失败，请确认电脑配有无线网卡且未禁用「移动热点」服务。');
     }
 
-    final map = <String, String>{};
-    for (final line in res.stdout.toString().split(RegExp(r'\r?\n'))) {
-      final idx = line.indexOf('=');
-      if (idx > 0) {
-        map[line.substring(0, idx).trim()] = line.substring(idx + 1).trim();
-      }
-    }
-    final apIp = (map['AP_IP'] ?? '').isNotEmpty ? map['AP_IP'] : '192.168.137.1';
-    final clients = int.tryParse(map['CLIENTS'] ?? '') ?? 0;
-    final maxClients = int.tryParse(map['MAX'] ?? '') ?? 8;
+    final apIp =
+        (map['AP_IP'] ?? '').isNotEmpty ? map['AP_IP'] : '192.168.137.1';
 
     bool transparentOk = false;
     String? routingNote;
     if (enableTransparentTun) {
-      final ics = await _applyTunIcs(enable: true);
-      if (ics == 'OK') {
+      final earlier = await _savedIcs();
+      final ics = await _runIcs(icsEnableScript);
+      if (ics.startsWith('OK|')) {
         transparentOk = true;
-        _icsBoundByUs = true;
+        // 更早一次还没还原的记录才是用户原来的设置，优先保留。
+        await _saveIcs(
+            earlier == null || earlier.isEmpty ? ics.substring(3) : earlier);
+        restorePending.value = false;
       } else if (ics == 'NO_TUN') {
-        routingNote = '未检测到 TUN 虚拟网卡，当前热点需配合下方代理端口使用。';
+        routingNote = '没有检测到跃连 VPN 网卡，热点设备还不会经过 VPN。请使用下方「手动共享」。';
       } else if (ics == 'DENIED') {
-        routingNote = '未授予管理员权限，热点已发但未绑定免代理转发（可点击重试或配合下方代理）。';
+        routingNote =
+            '没有获得管理员权限，热点设备还不会经过 VPN。请关闭热点后重新开启并点「是」，或使用下方「手动共享」。';
       } else {
-        routingNote = '免代理转发未生效（$ics），当前热点可配合下方代理端口使用。';
+        routingNote = '热点能连，但热点设备还不会经过 VPN。请重新开启热点，或使用下方「手动共享」。';
       }
     } else {
-      routingNote = '未开启 TUN 模式：Wi-Fi 热点已发出，开启 TUN 模式后可免填代理直接翻墙。';
+      routingNote =
+          '热点能连，但热点设备还不会经过 VPN。请先在首页打开「接管全部应用流量」，再重新开启热点。';
     }
+    await ensureCurrent();
 
     final active = WindowsHotspotSession(
       ssid: cleanSsid,
       password: password,
       hotspotIp: apIp,
       transparentVpn: transparentOk,
-      clientCount: clients,
-      maxClients: maxClients,
+      clientCount: int.tryParse(map['CLIENTS'] ?? '') ?? 0,
+      maxClients: int.tryParse(map['MAX'] ?? '') ?? 8,
       routingNote: routingNote,
     );
     session.value = active;
 
     _pollTimer?.cancel();
+    var ticks = 0;
     _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (gen != _generation) return;
       if (!connected()) {
         unawaited(stop(allowElevation: false));
         return;
       }
-      if (_polling) return;
+      // VPN 断线每 5 秒检查一次；查询系统热点较耗资源，每 15 秒一次。
+      if (++ticks % 3 != 0 || _polling) return;
       _polling = true;
       unawaited(() async {
         try {
           final st = await probeStatus();
-          if (gen != _generation) return;
-          if (st != null && !st.on) {
-            await stop();
+          if (gen != _generation || st == null) return;
+          if (!st.on) {
+            await stop(allowElevation: false);
             return;
           }
-          if (st != null && session.value != null) {
-            session.value = session.value!.copyWith(
-              clientCount: st.clients,
-              maxClients: st.maxClients,
-            );
-          }
+          session.value = session.value?.copyWith(
+            clientCount: st.clients,
+            maxClients: st.maxClients,
+          );
         } finally {
           _polling = false;
         }
@@ -348,148 +466,143 @@ Write-Output ("AP_IP=" + \$apIp)
     return active;
   }
 
-  /// 通过管理员权限把 Wintun 虚拟网卡与 Windows 移动热点虚拟网卡绑定 ICS（或卸载恢复）
-  Future<String> _applyTunIcs({
-    required bool enable,
-    bool allowElevation = true,
-  }) async {
-    final tempDir = await appPath.tempPath;
-    final token =
-        '${DateTime.now().millisecondsSinceEpoch}_${Random.secure().nextInt(99999)}';
-    final psFile = File(p.join(tempDir, 'yl_ics_$token.ps1'));
-    final outFile = File(p.join(tempDir, 'yl_ics_$token.txt'));
-    final outPathEsc = _psSingleQuote(outFile.path);
-    final script = enable
-        ? '''
-\$ErrorActionPreference = 'Stop'
-\$out = '$outPathEsc'
-try {
-  \$tun = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object {
-    (\$_.InterfaceDescription -like '*Wintun*' -or \$_.Name -eq 'Cloud' -or \$_.Name -eq 'FlClash') -and \$_.Status -eq 'Up'
-  } | Select-Object -First 1
-  if (-not \$tun) { Set-Content -LiteralPath \$out -Value 'NO_TUN' -Encoding ascii; exit 0 }
-  \$ap = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object {
-    \$_.InterfaceDescription -like '*Wi-Fi Direct Virtual*' -and \$_.Status -eq 'Up'
-  } | Select-Object -First 1
-  if (-not \$ap) { Set-Content -LiteralPath \$out -Value 'NO_AP' -Encoding ascii; exit 0 }
-
-  \$mgr = New-Object -ComObject HNetCfg.HNetShare
-  \$tunCfg = \$null
-  \$apCfg = \$null
-  foreach (\$c in \$mgr.EnumEveryConnection) {
-    \$props = \$mgr.NetConnectionProps(\$c)
-    \$cfg = \$mgr.INetSharingConfigurationForINetConnection(\$c)
-    if (\$props.Guid -eq \$tun.InterfaceGuid) { \$tunCfg = \$cfg }
-    elseif (\$props.Guid -eq \$ap.InterfaceGuid) { \$apCfg = \$cfg }
-    if (\$cfg.SharingEnabled) {
-      try { \$cfg.DisableSharing() } catch {}
-    }
-  }
-  if (-not \$tunCfg) { Set-Content -LiteralPath \$out -Value 'NO_TUN_ICS' -Encoding ascii; exit 0 }
-  if (-not \$apCfg) { Set-Content -LiteralPath \$out -Value 'NO_AP_ICS' -Encoding ascii; exit 0 }
-  \$tunCfg.EnableSharing(0)
-  \$apCfg.EnableSharing(1)
-  try { Set-NetIPInterface -InterfaceIndex \$tun.ifIndex -Forwarding Enabled -ErrorAction SilentlyContinue } catch {}
-  try { Set-NetIPInterface -InterfaceIndex \$ap.ifIndex -Forwarding Enabled -ErrorAction SilentlyContinue } catch {}
-  Set-Content -LiteralPath \$out -Value 'OK' -Encoding ascii
-} catch {
-  Set-Content -LiteralPath \$out -Value ('ERR:' + \$_.Exception.Message) -Encoding utf8
-}
-'''
-        : '''
-\$ErrorActionPreference = 'SilentlyContinue'
-\$out = '$outPathEsc'
-try {
-  \$mgr = New-Object -ComObject HNetCfg.HNetShare
-  foreach (\$c in \$mgr.EnumEveryConnection) {
-    \$props = \$mgr.NetConnectionProps(\$c)
-    \$cfg = \$mgr.INetSharingConfigurationForINetConnection(\$c)
-    if (\$cfg.SharingEnabled -and (
-      \$props.DeviceName -like '*Wintun*' -or
-      \$props.DeviceName -like '*Wi-Fi Direct Virtual*' -or
-      \$props.Name -eq 'Cloud'
-    )) {
-      try { \$cfg.DisableSharing() } catch {}
-    }
-  }
-  Set-Content -LiteralPath \$out -Value 'OK' -Encoding ascii
-} catch {
-  Set-Content -LiteralPath \$out -Value 'ERR' -Encoding ascii
-}
+  /// 按名称找本 App 的网卡，避免误用其他 VPN 软件的虚拟网卡。
+  static const _icsAdapters = r'''
+$tun = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' -and ($_.Name -eq 'Cloud' -or $_.Name -eq 'FlClash') } | Select-Object -First 1
+$ap = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceDescription -like '*Wi-Fi Direct Virtual*' -and $_.Status -eq 'Up' } | Select-Object -First 1
+$mgr = New-Object -ComObject HNetCfg.HNetShare
 ''';
 
+  /// 结果为 `OK|网卡GUID,类型;…`，竖线后是用户原来就开着的共享，停止时恢复。
+  @visibleForTesting
+  static const icsEnableScript = '$_icsAdapters'
+      r'''
+if (-not $tun) { return 'NO_TUN' }
+if (-not $ap) { return 'NO_AP' }
+$tunCfg = $null; $apCfg = $null; $on = @()
+foreach ($c in $mgr.EnumEveryConnection) {
+  $props = $mgr.NetConnectionProps($c)
+  $cfg = $mgr.INetSharingConfigurationForINetConnection($c)
+  if ($props.Guid -eq $tun.InterfaceGuid) { $tunCfg = $cfg }
+  elseif ($props.Guid -eq $ap.InterfaceGuid) { $apCfg = $cfg }
+  if ($cfg.SharingEnabled) { $on += [pscustomobject]@{ Guid = $props.Guid; Kind = [int]$cfg.SharingConnectionType; Cfg = $cfg } }
+}
+if (-not $tunCfg) { return 'NO_TUN_ICS' }
+if (-not $apCfg) { return 'NO_AP_ICS' }
+$ours = @($tun.InterfaceGuid, $ap.InterfaceGuid)
+$saved = ''
+if (-not ($on | Where-Object { $ours -contains $_.Guid })) {
+  $saved = @($on | ForEach-Object { $_.Guid + ',' + $_.Kind }) -join ';'
+}
+try {
+  foreach ($x in $on) { [void]$x.Cfg.DisableSharing() }
+  [void]$tunCfg.EnableSharing(0)
+  [void]$apCfg.EnableSharing(1)
+} catch {
+  try { [void]$tunCfg.DisableSharing() } catch {}
+  try { [void]$apCfg.DisableSharing() } catch {}
+  if ($saved) { foreach ($x in $on) { try { [void]$x.Cfg.EnableSharing($x.Kind) } catch {} } }
+  return 'ERR'
+}
+foreach ($i in @($tun.ifIndex, $ap.ifIndex)) {
+  try { Set-NetIPInterface -InterfaceIndex $i -Forwarding Enabled -ErrorAction SilentlyContinue } catch {}
+}
+return 'OK|' + $saved
+''';
+
+  /// [saved] 来自 [icsEnableScript]；格式不对的条目直接忽略。
+  @visibleForTesting
+  static String buildIcsDisableScript(String saved) {
+    final entry = RegExp(r'^\{[0-9A-Fa-f-]{36}\},[01]$');
+    final back = saved.split(';').where(entry.hasMatch).join(';');
+    return "\$back = '$back'\n$_icsAdapters"
+        r'''
+$all = @{}
+foreach ($c in $mgr.EnumEveryConnection) {
+  $props = $mgr.NetConnectionProps($c)
+  $cfg = $mgr.INetSharingConfigurationForINetConnection($c)
+  $all[$props.Guid] = $cfg
+  if ($cfg.SharingEnabled -and ($props.Name -eq 'Cloud' -or $props.Name -eq 'FlClash' -or $props.DeviceName -like '*Wi-Fi Direct Virtual*')) {
+    [void]$cfg.DisableSharing()
+  }
+}
+if ($back) {
+  foreach ($item in $back.Split(';')) {
+    $guid, $kind = $item.Split(',')
+    if ($all.ContainsKey($guid) -and -not $all[$guid].SharingEnabled) { [void]$all[$guid].EnableSharing([int]$kind) }
+  }
+}
+return 'OK'
+''';
+  }
+
+  @visibleForTesting
+  static String wrapIcsScript(String body, String outPath) =>
+      "\$ErrorActionPreference = 'Stop'\n"
+      'function Invoke-Share {\n$body\n}\n'
+      "try { \$r = Invoke-Share } catch { \$r = 'ERR' }\n"
+      '[IO.File]::WriteAllText(${psText(outPath)}, [string]\$r)\n';
+
+  /// 以管理员权限运行共享脚本。脚本随命令行传入而不写成文件，
+  /// 其他程序没有机会在提权前替换它。
+  Future<String> _runIcs(String body, {bool allowElevation = true}) async {
+    final rng = Random.secure();
+    final token =
+        List.generate(16, (_) => rng.nextInt(16).toRadixString(16)).join();
+    final outFile =
+        File(p.join(Directory.systemTemp.path, 'yl_ics_$token.txt'));
+    final script = wrapIcsScript(body, outFile.path);
     try {
-      // UTF-8 with BOM，确保 PowerShell 5.1 正确读取路径中的中文字符
-      await psFile.writeAsBytes([0xEF, 0xBB, 0xBF, ...utf8.encode(script)],
-          flush: true);
-      final isAdminCheck = await _runPs(
+      final admin = await _runPs(
         r'([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)',
         timeout: const Duration(seconds: 6),
       );
-      final alreadyAdmin =
-          isAdminCheck.stdout.toString().trim().toLowerCase() == 'true';
-
-      if (alreadyAdmin) {
-        await Process.run('powershell.exe', [
-          '-NoProfile',
-          '-NonInteractive',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-File',
-          psFile.path,
-        ]).timeout(const Duration(seconds: 20));
+      if (admin.stdout.toString().trim().toLowerCase() == 'true') {
+        await _runPs(script, timeout: const Duration(seconds: 20));
       } else {
         if (!allowElevation) return 'SKIP_ELEVATION';
         final ok = windows?.runas(
-              'powershell.exe',
-              '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "${psFile.path}"',
+              _powershell,
+              '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand ${encodePowerShell(script)}',
             ) ??
             false;
         if (!ok) return 'DENIED';
-        for (int i = 0; i < 80; i++) {
-          if (await outFile.exists()) break;
-          await Future.delayed(const Duration(milliseconds: 250));
-        }
       }
-      if (await outFile.exists()) {
-        return (await outFile.readAsString()).trim();
+      for (var i = 0; i < 80; i++) {
+        if (await outFile.exists()) {
+          final text = (await outFile.readAsString()).trim();
+          if (text.isNotEmpty) return text;
+        }
+        await Future.delayed(const Duration(milliseconds: 250));
       }
       return 'TIMEOUT';
     } catch (_) {
       return 'ERR';
     } finally {
       try {
-        if (await psFile.exists()) await psFile.delete();
-      } catch (_) {}
-      try {
         if (await outFile.exists()) await outFile.delete();
       } catch (_) {}
     }
   }
 
-  /// 停止 Windows 移动热点并还原 ICS 共享状态
-  Future<void> stop({bool allowElevation = true}) async {
+  /// 停止热点并还原系统设置。返回 false 表示共享设置还需要用户点一次还原。
+  Future<bool> stop({bool allowElevation = true}) async {
     ++_generation;
     _pollTimer?.cancel();
     _pollTimer = null;
-    final hadSession = session.value != null;
-    final hadIcs = _icsBoundByUs;
-    _icsBoundByUs = false;
+    final hadTether = _tetherByUs;
+    _tetherByUs = false;
     session.value = null;
+    // 只处理本次开的热点；上次遗留的由共享页提示，不在断线时打扰用户。
+    if (!Platform.isWindows || !hadTether) return true;
 
-    if (!Platform.isWindows || (!hadSession && !hadIcs)) return;
-
-    if (hadIcs) {
-      await _applyTunIcs(enable: false, allowElevation: allowElevation);
-    }
+    final restored = await _restoreIcs(allowElevation: allowElevation);
+    final ap = _userAp;
+    _userAp = null;
     try {
-      await _runPs('''
-$_winrtPreamble
-\$m = Get-TetheringManager
-if (\$m.TetheringOperationalState.ToString() -ne 'Off') {
-  [void](Await-Op (\$m.StopTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]))
-}
-''', timeout: const Duration(seconds: 15));
+      await _runPs(buildStopScript(ap?.ssid, ap?.password),
+          timeout: const Duration(seconds: 15));
     } catch (_) {}
+    return restored;
   }
 }

@@ -158,7 +158,38 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     );
     _checkDomainStatus();
   }
-    @override
+  bool get _isZh => Localizations.localeOf(context).languageCode == 'zh';
+
+  /// Says why the login button is not available, right below it.
+  Widget _serviceHint(bool checking) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            _isZh
+                ? (checking ? '正在连接服务，请稍候…' : '暂时连不上服务，请检查网络。')
+                : (checking
+                    ? appLocalizations.domainStatusChecking
+                    : appLocalizations.domainStatusUnavailable),
+            style: TextStyle(
+                color: checking ? scheme.onSurfaceVariant : scheme.error),
+          ),
+          if (!checking)
+            TextButton(
+              onPressed: () =>
+                  ref.read(domainStatusProvider.notifier).checkDomain(),
+              child: Text(_isZh ? '重试' : 'Retry'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
     Widget build(BuildContext context) {
       final colorScheme = Theme.of(context).colorScheme;
       final textTheme = Theme.of(context).textTheme;
@@ -245,10 +276,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         keyboardType: TextInputType.emailAddress,
                         validator: (value) {
                           if (value == null || value.isEmpty) {
-                            return appLocalizations.xboardEmail;
+                            return _isZh ? '请输入邮箱' : appLocalizations.xboardEmail;
                           }
                           if (!value.contains('@')) {
-                            return appLocalizations.xboardEmail;
+                            return _isZh ? '邮箱格式不对，请检查' : appLocalizations.xboardEmail;
                           }
                           return null;
                         },
@@ -274,7 +305,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         ),
                         validator: (value) {
                           if (value == null || value.isEmpty) {
-                            return appLocalizations.xboardPassword;
+                            return _isZh ? '请输入密码' : appLocalizations.xboardPassword;
                           }
                           return null;
                         },
@@ -326,7 +357,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   ? LinearGradient(
                                       colors: [
                                         colorScheme.primary,
-                                        colorScheme.primaryContainer,
+                                        colorScheme.primary,
                                       ],
                                       begin: Alignment.centerLeft,
                                       end: Alignment.centerRight,
@@ -353,7 +384,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                         appLocalizations.xboardLogin,
                                         style: textTheme.titleMedium?.copyWith(
                                           fontWeight: FontWeight.bold,
-                                          color: colorScheme.onPrimary,
+                                          color: domainStatus.isReady
+                                              ? colorScheme.onPrimary
+                                              : colorScheme.onSurfaceVariant,
                                         ),
                                       ),
                               ),
@@ -361,6 +394,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ),
                         ),
                       ),
+                      if (!domainStatus.isReady)
+                        _serviceHint(domainStatus.status == DomainStatus.checking),
                       if (allowLoginQr && (Platform.isAndroid || Platform.isIOS))
                         TextButton.icon(onPressed:domainStatus.isReady && !userState.isLoading ? _pair : null,
                          icon:const Icon(Icons.qr_code_scanner_rounded),label:const Text('扫码登录')),
