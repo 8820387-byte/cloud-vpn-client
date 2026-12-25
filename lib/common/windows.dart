@@ -6,9 +6,12 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:path/path.dart';
 
+import 'windows_helper.dart';
+
 class Windows {
   static Windows? _instance;
   late DynamicLibrary _shell32;
+  bool _helperReplaced = false;
 
   Windows._internal() {
     _shell32 = DynamicLibrary.open('shell32.dll');
@@ -73,6 +76,18 @@ class Windows {
     return WindowsHelperServiceStatus.presence;
   }
 
+  Future<String?> _registeredHelper() async {
+    final result = await Process.run('reg', [
+      'query',
+      'HKLM\\SYSTEM\\CurrentControlSet\\Services\\$appHelperService',
+      '/v',
+      'ImagePath',
+    ]);
+    return result.exitCode == 0
+        ? helperPathFrom(result.stdout.toString())
+        : null;
+  }
+
   Future<bool> registerService() async {
     final hash = const String.fromEnvironment('CORE_SHA256');
     if (!RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(hash)) return false;
@@ -82,18 +97,39 @@ class Windows {
       return true;
     }
 
-    // A mismatched helper must never cause a reinstall/restart loop or
-    // termination of an unrelated process that owns the same port.
+    var attempts = 8;
     if (status == WindowsHelperServiceStatus.presence) {
+      final registered = await _registeredHelper();
       final result = await Process.run('sc', ['query', appHelperService]);
-      if (!result.stdout.toString().contains('STOPPED')) return false;
-      if (!runas('sc.exe', 'start $appHelperService')) return false;
+      if (registered != null &&
+          equals(registered.toLowerCase(), appPath.helperPath.toLowerCase()) &&
+          result.stdout.toString().contains('STOPPED')) {
+        if (!runas('sc.exe', 'start $appHelperService')) return false;
+      } else {
+        // Once per run: a mismatched helper must never cause a restart loop,
+        // and an unrelated program's service is left alone.
+        if (_helperReplaced || registered == null) return false;
+        final env = Platform.environment;
+        if (!await canReplaceHelper(registered, appPath.helperPath, protected: [
+          env['ProgramFiles'] ?? '',
+          env['ProgramW6432'] ?? '',
+          env['ProgramFiles(x86)'] ?? '',
+        ])) {
+          return false;
+        }
+        final command =
+            replaceHelperCommand(appHelperService, appPath.helperPath);
+        if (command == null) return false;
+        _helperReplaced = true;
+        if (!runas('cmd.exe', command)) return false;
+        attempts = 25;
+      }
     } else {
       final command = '/c sc create $appHelperService '
           'binPath= "${appPath.helperPath}" start= auto && sc start $appHelperService';
       if (!runas('cmd.exe', command)) return false;
     }
-    for (var attempt = 0; attempt < 8; attempt++) {
+    for (var attempt = 0; attempt < attempts; attempt++) {
       await Future.delayed(const Duration(milliseconds: 300));
       if (await checkService() == WindowsHelperServiceStatus.running) {
         return true;
