@@ -1,3 +1,4 @@
+import 'package:fl_clash/xboard/core/core.dart';
 import 'package:fl_clash/xboard/sdk/xboard_sdk.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/common/common.dart';
@@ -41,7 +42,7 @@ class XBoardSubscriptionNotifier extends Notifier<List<PlanData>> {
       commonPrint.log('加载套餐列表失败: $e');
       ref.read(userUIStateProvider.notifier).state = UIState(
         isLoading: false,
-        errorMessage: e.toString(),
+        errorMessage: errorText(e),
       );
     }
   }

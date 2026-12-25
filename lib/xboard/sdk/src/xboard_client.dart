@@ -201,7 +201,7 @@ class XBoardClient {
     } catch (e) {
       XBoardLogger.error('[SDK] 加载 HTTP 配置失败，使用默认配置', e);
       // 如果加载失败，返回默认配置
-      return HttpConfig.defaultConfig();
+      return const HttpConfig(userAgent: 'CloudApp/1.0 (Mihomo)');
     }
   }
 

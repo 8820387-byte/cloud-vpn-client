@@ -1,3 +1,4 @@
+import 'package:fl_clash/xboard/core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/common/common.dart';
@@ -191,7 +192,7 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
           _isSuccess = false;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(appLocalizations.transferFailed(e.toString()))),
+          SnackBar(content: Text(appLocalizations.transferFailed(errorText(e)))),
         );
       }
     }

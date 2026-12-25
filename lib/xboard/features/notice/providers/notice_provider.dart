@@ -1,3 +1,4 @@
+import 'package:fl_clash/xboard/core/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/xboard/sdk/xboard_sdk.dart';
 
@@ -59,7 +60,7 @@ class NoticeNotifier extends StateNotifier<NoticeState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        error: e.toString(),
+        error: errorText(e),
       );
     }
   }

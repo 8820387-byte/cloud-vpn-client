@@ -5,3 +5,4 @@ export 'string_utils.dart';
 export 'date_utils.dart';
 export 'xboard_decrypt_helper.dart';
 
+export 'error_text.dart';

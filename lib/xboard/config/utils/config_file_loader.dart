@@ -116,7 +116,7 @@ class ConfigFileLoader {
     return LogSettings(
       enabled: json['enabled'] as bool? ?? true,
       level: json['level'] as String? ?? 'info',
-      prefix: json['prefix'] as String? ?? '[XBoard]',
+      prefix: json['prefix'] as String? ?? '[Cloud]',
     );
   }
   
@@ -258,9 +258,9 @@ extension ConfigFileLoaderHelper on ConfigFileLoader {
   static Future<String> getAppTitle() async {
     try {
       final app = await getAppConfig();
-      return app['title'] as String? ?? 'XBoard';
+      return app['title'] as String? ?? '跃连 VPN';
     } catch (e) {
-      return 'XBoard';
+      return '跃连 VPN';
     }
   }
   

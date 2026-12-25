@@ -1,3 +1,4 @@
+import 'package:fl_clash/xboard/core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/xboard/features/shared/shared.dart';
@@ -63,7 +64,7 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${AppLocalizations.of(context).sendCodeFailed}: $e')),
+          SnackBar(content: Text('${AppLocalizations.of(context).sendCodeFailed}: ${errorText(e)}')),
         );
       }
     } finally {
@@ -112,7 +113,7 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${AppLocalizations.of(context).passwordResetFailed}: $e')),
+          SnackBar(content: Text('${AppLocalizations.of(context).passwordResetFailed}: ${errorText(e)}')),
         );
       }
     } finally {

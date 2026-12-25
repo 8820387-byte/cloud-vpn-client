@@ -1,3 +1,4 @@
+import 'package:fl_clash/xboard/core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/common/common.dart';
@@ -45,7 +46,7 @@ class LogoutDialog extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(appLocalizations.logoutFailed(e.toString())),
+            content: Text(appLocalizations.logoutFailed(errorText(e))),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );

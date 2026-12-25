@@ -90,7 +90,7 @@ class _ImagePickerWidgetState extends State<ImagePickerWidget> {
       }
       
       setState(() {
-        _errorMessage = appLocalizations.onlineSupportSelectImagesFailed(e.toString());
+        _errorMessage = appLocalizations.onlineSupportSelectImagesFailed(errorText(e));
       });
     }
   }
@@ -132,7 +132,7 @@ class _ImagePickerWidgetState extends State<ImagePickerWidget> {
     } catch (e) {
       setState(() {
         _isUploading = false;
-        _errorMessage = appLocalizations.onlineSupportUploadFailed(e.toString());
+        _errorMessage = appLocalizations.onlineSupportUploadFailed(errorText(e));
       });
     }
   }

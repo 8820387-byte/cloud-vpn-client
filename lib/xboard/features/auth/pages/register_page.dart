@@ -1,3 +1,4 @@
+import 'package:fl_clash/xboard/core/core.dart';
 import 'package:fl_clash/xboard/features/auth/auth.dart';
 import 'package:fl_clash/xboard/sdk/xboard_sdk.dart';
 import 'package:fl_clash/common/common.dart';
@@ -75,7 +76,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(appLocalizations.registrationFailed(e.toString()))),
+            SnackBar(content: Text(appLocalizations.registrationFailed(errorText(e)))),
           );
         }
       } finally {
@@ -121,7 +122,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(appLocalizations.sendVerificationCodeFailed(e.toString()))),
+          SnackBar(content: Text(appLocalizations.sendVerificationCodeFailed(errorText(e)))),
         );
       }
     } finally {

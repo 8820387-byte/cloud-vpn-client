@@ -221,7 +221,7 @@ class _MessageAttachmentWidgetState extends State<MessageAttachmentWidget> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('打开文件失败: $e')),
+          SnackBar(content: Text('打开文件失败：${errorText(e)}')),
         );
       }
     }

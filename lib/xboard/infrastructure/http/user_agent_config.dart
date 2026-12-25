@@ -21,8 +21,9 @@ import '../../config/utils/config_file_loader.dart';
 /// ```
 class UserAgentConfig {
   // 硬编码的 User-Agent（非域名竞速场景）
+  // 服务端按 FlClash 这个名字和版本返回对应格式，前缀不能改。
   static const String _subscription = 'FlClash';
-  static const String _subscriptionRacing = 'FlClash/1.0 (XBoard Race Subscription Client)';
+  static const String _subscriptionRacing = 'FlClash/1.0 (YueLian VPN)';
   static const String _attachment = 'FlClash/1.0';
   
   // 缓存从配置文件加载的 UA（域名竞速专用）
@@ -102,7 +103,7 @@ enum UserAgentScenario {
   /// API 请求/域名竞速（从配置读取 api_encrypted）
   apiEncrypted,
   
-  /// 并发订阅竞速（硬编码：'FlClash/1.0 (XBoard Race Subscription Client)'）
+  /// 并发订阅竞速（硬编码：'FlClash/1.0 (YueLian VPN)'）
   subscriptionRacing,
   
   /// 域名竞速测试（从配置读取 domain_racing_test）

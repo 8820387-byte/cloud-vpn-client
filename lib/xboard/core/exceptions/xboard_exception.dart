@@ -46,7 +46,7 @@ class XBoardException implements Exception {
 
   @override
   String toString() {
-    final buffer = StringBuffer('XBoardException($code: $message)');
+    final buffer = StringBuffer('AppException($code: $message)');
     if (details != null && details!.isNotEmpty) {
       buffer.write('\n  Details: $details');
     }
@@ -94,7 +94,7 @@ class XBoardNetworkException extends XBoardException {
 
   @override
   String toString() {
-    final buffer = StringBuffer('XBoardNetworkException($code: $message)');
+    final buffer = StringBuffer('NetworkException($code: $message)');
     if (statusCode != null) {
       buffer.write('\n  Status: $statusCode');
     }
@@ -125,7 +125,7 @@ class XBoardAuthException extends XBoardException {
         );
 
   @override
-  String toString() => 'XBoardAuthException($code: $message)';
+  String toString() => 'AuthException($code: $message)';
 }
 
 /// 验证相关异常
@@ -150,7 +150,7 @@ class XBoardValidationException extends XBoardException {
 
   @override
   String toString() {
-    final buffer = StringBuffer('XBoardValidationException($code: $message)');
+    final buffer = StringBuffer('ValidationException($code: $message)');
     if (field != null) {
       buffer.write('\n  Field: $field');
     }
@@ -175,7 +175,7 @@ class XBoardBusinessException extends XBoardException {
         );
 
   @override
-  String toString() => 'XBoardBusinessException($code: $message)';
+  String toString() => 'BusinessException($code: $message)';
 }
 
 /// 数据解析异常
@@ -200,7 +200,7 @@ class XBoardParseException extends XBoardException {
 
   @override
   String toString() {
-    final buffer = StringBuffer('XBoardParseException($code: $message)');
+    final buffer = StringBuffer('ParseException($code: $message)');
     if (dataType != null) {
       buffer.write('\n  DataType: $dataType');
     }
@@ -234,7 +234,7 @@ class XBoardStorageException extends XBoardException {
 
   @override
   String toString() {
-    final buffer = StringBuffer('XBoardStorageException($code: $message)');
+    final buffer = StringBuffer('StorageException($code: $message)');
     if (operation != null) {
       buffer.write('\n  Operation: $operation');
     }
@@ -262,7 +262,7 @@ class XBoardConfigException extends XBoardException {
         );
 
   @override
-  String toString() => 'XBoardConfigException($code: $message)';
+  String toString() => 'ConfigException($code: $message)';
 }
 
 /// 超时异常
@@ -287,7 +287,7 @@ class XBoardTimeoutException extends XBoardException {
 
   @override
   String toString() {
-    final buffer = StringBuffer('XBoardTimeoutException($code: $message)');
+    final buffer = StringBuffer('TimeoutException($code: $message)');
     if (timeoutMs != null) {
       buffer.write('\n  Timeout: ${timeoutMs}ms');
     }
@@ -312,7 +312,7 @@ class XBoardUnknownException extends XBoardException {
         );
 
   @override
-  String toString() => 'XBoardUnknownException($code: $message)';
+  String toString() => 'UnknownException($code: $message)';
 }
 
 /// 常用错误码定义

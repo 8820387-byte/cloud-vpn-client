@@ -1,6 +1,6 @@
 # 🛠️ 构建指南
 
-完整的 Xboard-Mihomo 构建和运行环境配置指南。
+跃连 VPN 客户端的构建和运行环境配置指南。
 
 ---
 
@@ -47,8 +47,8 @@ go version
 ### 1. 克隆仓库
 
 ```bash
-git clone https://github.com/hakimi-x/Xboard-Mihomo.git
-cd Xboard-Mihomo
+git clone https://github.com/8820387-byte/cloud-vpn-client.git
+cd cloud-vpn-client
 ```
 
 ### 2. 更新子模块 ⭐
@@ -62,7 +62,7 @@ git submodule update --init --recursive
 这会下载以下子模块：
 - `core/Clash.Meta` - Clash Meta 核心（基于 FlClash 分支）
 - `plugins/flutter_distributor` - Flutter 打包分发工具
-- `lib/sdk/flutter_xboard_sdk` - XBoard SDK
+- `lib/sdk/flutter_xboard_sdk` - 账号接口库
 
 **验证子模块状态：**
 ```bash
@@ -88,7 +88,7 @@ cd ../../..
 ```
 
 > 💡 **为什么需要这一步？**  
-> XBoard SDK 使用 `build_runner` 生成序列化代码（如 JSON 序列化、依赖注入等）。不执行此步骤会导致编译失败。
+> 账号接口库使用 `build_runner` 生成序列化代码（如 JSON 序列化、依赖注入等）。不执行此步骤会导致编译失败。
 
 ### 4. 安装项目依赖
 
@@ -139,7 +139,7 @@ dart setup.dart windows --arch amd64   # AMD64 架构
 dart setup.dart windows --arch arm64   # ARM64 架构
 ```
 
-**构建输出：** `build/windows/runner/Release/xboard_mihomo.exe`
+**构建输出：** `build/windows/x64/runner/Release/`
 
 ---
 
@@ -157,7 +157,7 @@ dart setup.dart macos --arch amd64   # Intel 芯片
 dart setup.dart macos --arch arm64   # Apple Silicon
 ```
 
-**构建输出：** `build/macos/Build/Products/Release/Xboard Mihomo.app`
+**构建输出：** `build/macos/Build/Products/Release/Cloud.app`
 
 ---
 
@@ -179,7 +179,7 @@ dart setup.dart linux --arch amd64   # AMD64 架构
 dart setup.dart linux --arch arm64   # ARM64 架构
 ```
 
-**构建输出：** `build/linux/<arch>/release/bundle/xboard_mihomo`
+**构建输出：** `build/linux/<arch>/release/bundle/`
 
 ---
 
@@ -217,11 +217,11 @@ flutter run
 
 ## 📚 相关文档
 
-- [配置文档](./README.md)
-- [快速开始](./quick-start.md)
+- [客户端更新](./CLIENT_UPDATES.md)
+- [签名配置](./SIGNING_SETUP.md)
 - [FlClash 项目](https://github.com/chen08209/FlClash)
 
 ---
 
-**遇到问题？** 提交 [Issue](https://github.com/hakimi-x/Xboard-Mihomo/issues)
+**遇到问题？** 提交 [Issue](https://github.com/8820387-byte/cloud-vpn-client/issues)
 

@@ -1,3 +1,4 @@
+import 'package:fl_clash/xboard/core/core.dart';
 import 'package:fl_clash/xboard/sdk/xboard_sdk.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/common/common.dart';
@@ -50,7 +51,7 @@ class XBoardPaymentNotifier extends Notifier<void> {
       commonPrint.log('加载待支付订单失败: $e');
       ref.read(userUIStateProvider.notifier).state = UIState(
         isLoading: false,
-        errorMessage: e.toString(),
+        errorMessage: errorText(e),
       );
       ref.read(pendingOrdersProvider.notifier).state = [];
     }
@@ -69,7 +70,7 @@ class XBoardPaymentNotifier extends Notifier<void> {
     } catch (e) {
       commonPrint.log('加载支付方式失败: $e');
       ref.read(userUIStateProvider.notifier).state = UIState(
-        errorMessage: e.toString(),
+        errorMessage: errorText(e),
       );
     }
   }
@@ -113,7 +114,7 @@ class XBoardPaymentNotifier extends Notifier<void> {
       commonPrint.log('创建订单失败: $e');
       ref.read(userUIStateProvider.notifier).state = UIState(
         isLoading: false,
-        errorMessage: e.toString(),
+        errorMessage: errorText(e),
       );
       return null;
     }
@@ -158,7 +159,7 @@ class XBoardPaymentNotifier extends Notifier<void> {
         isProcessingPayment: false,
       );
       ref.read(userUIStateProvider.notifier).state = UIState(
-        errorMessage: e.toString(),
+        errorMessage: errorText(e),
       );
       return null;
     }

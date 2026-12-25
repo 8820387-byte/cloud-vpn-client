@@ -1,3 +1,4 @@
+import 'package:fl_clash/xboard/core/core.dart';
 import '../../sessions/pair_api.dart';
 import 'package:fl_clash/common/personal_s5.dart';
 import 'package:fl_clash/controller.dart';
@@ -210,7 +211,7 @@ class XBoardUserAuthNotifier extends Notifier<UserAuthState> {
       commonPrint.log('登录出错：${e.runtimeType}');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: e.toString(),
+        errorMessage: errorText(e),
       );
       return false;
     }
@@ -242,7 +243,7 @@ class XBoardUserAuthNotifier extends Notifier<UserAuthState> {
       commonPrint.log('注册出错：${e.runtimeType}');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: e.toString(),
+        errorMessage: errorText(e),
       );
       return false;
     }
@@ -257,7 +258,7 @@ class XBoardUserAuthNotifier extends Notifier<UserAuthState> {
       commonPrint.log('发送验证码出错：${e.runtimeType}');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: e.toString(),
+        errorMessage: errorText(e),
       );
       return false;
     }
@@ -284,7 +285,7 @@ class XBoardUserAuthNotifier extends Notifier<UserAuthState> {
       commonPrint.log('重置密码出错：${e.runtimeType}');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: e.toString(),
+        errorMessage: errorText(e),
       );
       return false;
     }
@@ -344,7 +345,7 @@ class XBoardUserAuthNotifier extends Notifier<UserAuthState> {
       commonPrint.log('刷新订阅信息出错：${e.runtimeType}');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: e.toString(),
+        errorMessage: errorText(e),
       );
     }
   }

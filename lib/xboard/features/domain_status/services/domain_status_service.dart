@@ -86,7 +86,7 @@ class DomainStatusService {
         'domain': null,
         'latency': null,
         'availableDomains': <String>[],
-        'message': '域名检查失败: $e',
+        'message': '域名检查失败：${errorText(e)}',
       };
     }
   }

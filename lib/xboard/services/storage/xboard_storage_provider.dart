@@ -1,6 +1,8 @@
 /// XBoard Storage Service Provider
 library;
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_clash/xboard/infrastructure/infrastructure.dart';
 import 'package:fl_clash/xboard/core/core.dart';
@@ -10,7 +12,10 @@ import 'xboard_storage_service.dart';
 /// 提供默认的 SharedPreferences 实现
 /// 如需自定义实现，可在应用初始化时使用ProviderScope.overrides覆盖此provider
 final storageProvider = FutureProvider<StorageInterface>((ref) async {
-  return await SharedPrefsStorage.create();
+  final storage = await SharedPrefsStorage.create();
+  // 不等它完成，避免拖慢启动时的自动登录；读写密码时会先等迁移结束。
+  unawaited(XBoardStorageService(storage).migrateSavedPassword());
+  return storage;
 });
 
 /// XBoard Storage Service Provider

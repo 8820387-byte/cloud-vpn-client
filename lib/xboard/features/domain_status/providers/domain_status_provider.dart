@@ -48,7 +48,7 @@ class DomainStatusNotifier extends StateNotifier<DomainStatusState> {
       XBoardLogger.error('初始化失败', e);
       state = state.copyWith(
         status: DomainStatus.failed,
-        errorMessage: '域名服务初始化失败: $e',
+        errorMessage: '域名服务初始化失败：${errorText(e)}',
         isInitialized: true,
       );
     }
@@ -97,7 +97,7 @@ class DomainStatusNotifier extends StateNotifier<DomainStatusState> {
       XBoardLogger.error('域名检查异常', e);
       state = state.copyWith(
         status: DomainStatus.failed,
-        errorMessage: '域名检查异常: $e',
+        errorMessage: '域名检查异常：${errorText(e)}',
         lastChecked: DateTime.now(),
       );
     }
@@ -113,7 +113,7 @@ class DomainStatusNotifier extends StateNotifier<DomainStatusState> {
       XBoardLogger.error('刷新失败', e);
       if (mounted) {
         state = state.copyWith(
-          errorMessage: '刷新失败: $e',
+          errorMessage: '刷新失败：${errorText(e)}',
         );
       }
     }

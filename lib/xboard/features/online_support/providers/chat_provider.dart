@@ -106,7 +106,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
       state = state.copyWith(
         isLoading: false,
         isError: true,
-        errorMessage: '初始化失败: $e',
+        errorMessage: '初始化失败：${errorText(e)}',
       );
     }
   }
@@ -146,7 +146,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
       state = state.copyWith(
         isSending: false,
         isError: true,
-        errorMessage: '发送消息失败: $e',
+        errorMessage: '发送消息失败：${errorText(e)}',
       );
     }
   }
@@ -202,7 +202,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
       state = state.copyWith(
         isSending: false,
         isError: true,
-        errorMessage: '发送消息失败: $e',
+        errorMessage: '发送消息失败：${errorText(e)}',
       );
     }
   }
@@ -228,7 +228,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
       state = state.copyWith(
         isLoading: false,
         isError: true,
-        errorMessage: '加载消息失败: $e',
+        errorMessage: '加载消息失败：${errorText(e)}',
       );
     }
   }
@@ -258,7 +258,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
       state = state.copyWith(
         isLoadingMore: false,
         isError: true,
-        errorMessage: '加载更多消息失败: $e',
+        errorMessage: '加载更多消息失败：${errorText(e)}',
       );
     }
   }
@@ -420,7 +420,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
         XBoardLogger.error('WebSocket消息监听异常', error);
         state = state.copyWith(
           isError: true,
-          errorMessage: 'WebSocket消息异常: $error',
+          errorMessage: '消息接收异常：${errorText(error)}',
         );
       },
     );

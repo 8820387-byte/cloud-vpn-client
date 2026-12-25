@@ -13,6 +13,9 @@ import android.net.VpnService
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -41,8 +44,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.lang.ref.WeakReference
+import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.zip.ZipFile
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware {
 
@@ -113,6 +121,13 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         ("(" + chinaAppPrefixList.joinToString("|").replace(".", "\\.") + ").*").toRegex()
     }
 
+    private companion object {
+        const val SECRET_ALIAS = "cloud.saved.password"
+        const val SECRET_CIPHER = "AES/GCM/NoPadding"
+        const val SECRET_TAG = "aks1:"
+        const val SECRET_IV = 12
+    }
+
     val VPN_PERMISSION_REQUEST_CODE = 1001
 
     val NOTIFICATION_PERMISSION_REQUEST_CODE = 1002
@@ -172,11 +187,70 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         }
     }
 
+    // The key never leaves Android Keystore. Only the ciphertext reaches preferences.
+    private fun secretKey(create: Boolean): SecretKey? {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(SECRET_ALIAS, null) as? SecretKey)?.let { return it }
+        if (!create || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                SECRET_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256).build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun sealSecret(value: String): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
+        val cipher = Cipher.getInstance(SECRET_CIPHER)
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey(true))
+        val body = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        return SECRET_TAG + Base64.encodeToString(cipher.iv + body, Base64.NO_WRAP)
+    }
+
+    private fun openSecret(sealed: String): String? {
+        if (!sealed.startsWith(SECRET_TAG)) return null
+        val key = secretKey(false) ?: return null
+        val data = Base64.decode(sealed.removePrefix(SECRET_TAG), Base64.NO_WRAP)
+        if (data.size <= SECRET_IV) return null
+        val cipher = Cipher.getInstance(SECRET_CIPHER)
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, data, 0, SECRET_IV))
+        return String(cipher.doFinal(data, SECRET_IV, data.size - SECRET_IV), Charsets.UTF_8)
+    }
+
+    // Keystore can take a while on some phones, so keep it off the main thread.
+    private fun replySecret(result: Result, work: () -> String?) {
+        scope.launch {
+            val outcome = runCatching(work)
+            withContext(Dispatchers.Main) {
+                outcome.fold(
+                    { result.success(it) },
+                    { result.error("secret", it.javaClass.simpleName, null) }
+                )
+            }
+        }
+    }
+
     override fun onMethodCall(call: MethodCall, result: Result) {
         when (call.method) {
             "vpnProtectionState" -> result.success(
                 GlobalState.getCurrentVPNPlugin()?.protectionState() ?: "unknown"
             )
+            "sealSecret" -> {
+                val value = call.arguments as? String
+                if (value == null) result.success(null) else replySecret(result) { sealSecret(value) }
+            }
+            "openSecret" -> {
+                val value = call.arguments as? String
+                if (value == null) result.success(null) else replySecret(result) { openSecret(value) }
+            }
+            "forgetSecret" -> replySecret(result) {
+                KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(SECRET_ALIAS)
+                null
+            }
             "needsWifiLogin" -> result.success(needsWifiLogin())
             "openWifiSettings" -> result.success(openNetworkSettings(true))
             "openVpnSettings" -> result.success(openNetworkSettings(false))

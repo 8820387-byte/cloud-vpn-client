@@ -246,14 +246,14 @@ class LogSettings {
   const LogSettings({
     this.enabled = true,
     this.level = 'info',
-    this.prefix = '[XBoardConfig]',
+    this.prefix = '[CloudConfig]',
   });
 
   factory LogSettings.fromJson(Map<String, dynamic> json) {
     return LogSettings(
       enabled: json['enabled'] as bool? ?? true,
       level: json['level'] as String? ?? 'info',
-      prefix: json['prefix'] as String? ?? '[XBoardConfig]',
+      prefix: json['prefix'] as String? ?? '[CloudConfig]',
     );
   }
 

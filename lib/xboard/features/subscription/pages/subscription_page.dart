@@ -1,3 +1,4 @@
+import 'package:fl_clash/xboard/core/core.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/pages/pages.dart';
 import 'package:fl_clash/xboard/sdk/xboard_sdk.dart';
@@ -34,7 +35,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = e.toString();
+          _errorMessage = errorText(e);
           _isLoading = false;
         });
       }

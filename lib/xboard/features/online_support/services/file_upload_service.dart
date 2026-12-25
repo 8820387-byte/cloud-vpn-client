@@ -104,7 +104,7 @@ class FileUploadService {
       }
     } catch (e) {
       XBoardLogger.error('文件上传异常', e);
-      return UploadResult.failure('文件上传异常: $e');
+      return UploadResult.failure('文件上传失败：${errorText(e)}');
     }
   }
 
@@ -166,7 +166,7 @@ class FileUploadService {
       }
     } catch (e) {
       XBoardLogger.error('批量上传异常', e);
-      return UploadResult.failure('批量上传异常: $e');
+      return UploadResult.failure('批量上传失败：${errorText(e)}');
     }
   }
 
@@ -206,7 +206,7 @@ class FileUploadService {
       );
     } catch (e) {
       XBoardLogger.error('从路径上传文件异常', e);
-      return UploadResult.failure('从路径上传文件异常: $e');
+      return UploadResult.failure('文件上传失败：${errorText(e)}');
     }
   }
 

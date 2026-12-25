@@ -7,7 +7,7 @@ import 'logger_interface.dart';
 
 /// 控制台日志实现
 class ConsoleLogger implements LoggerInterface {
-  static const String _prefix = '[XBoard]';
+  static const String _prefix = '[Cloud]';
 
   @override
   LogLevel minLevel;
