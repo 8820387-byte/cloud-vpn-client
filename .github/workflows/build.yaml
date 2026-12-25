@@ -129,6 +129,12 @@ jobs:
           echo "$PUB_CACHE_BIN" >> "$GITHUB_PATH"
           dart pub global activate flutter_distributor
 
+      - name: Test Windows Helper
+        if: steps.filter.outputs.run == 'true' && matrix.platform == 'windows'
+        env:
+          TOKEN: helper-test
+        run: cargo test --manifest-path services/helper/Cargo.toml --features windows-service
+
       - name: Get Flutter Dependencies
         if: steps.filter.outputs.run == 'true'
         run: flutter pub get
