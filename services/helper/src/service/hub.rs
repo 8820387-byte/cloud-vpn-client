@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use warp::http::StatusCode;
-use warp::{Filter, Reply};
+use warp::Filter;
 
 const LISTEN_PORT: u16 = 47890;
 const CORE_FILE: &str = "FlClashCore.exe";
@@ -164,7 +164,7 @@ pub async fn run_service() -> anyhow::Result<()> {
             None => forbidden(),
         });
 
-    warp::serve(api_ping.or(api_start).or(api_stop).map(|r| r.into_response()))
+    warp::serve(api_ping.or(api_start).or(api_stop))
         .run(([127, 0, 0, 1], LISTEN_PORT))
         .await;
 

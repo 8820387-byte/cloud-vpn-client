@@ -228,7 +228,7 @@ class Build {
     final head = await git(['rev-parse', 'HEAD']);
     if (head.exitCode != 0 ||
         head.stdout.toString().trim() !=
-            'fea29264f541cba170bb8b7dda84697aa1dbcc3b') {
+            '706b99dc9c3a604dfc3de122284637034cc924c2') {
       throw StateError('Initialize the pinned Clash.Meta submodule first');
     }
     final reverse = ['apply', '--check', '--reverse', patch];
